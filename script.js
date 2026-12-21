@@ -1,0 +1,1194 @@
+// Dữ liệu mặc định
+const defaultStoreInfo = {
+    name: "Bếp Nhà Mình",
+    tagline: "Cơm nhà chuẩn vị - Nấu mới mỗi ngày",
+    address: "123 Đường Nguyễn Thị Minh Khai, Quận 1, TP.HCM",
+    hours: "07:00 - 21:30",
+    phone: "0901 234 567",
+    deliveryFee: 15000,
+    coverImg: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=1000&q=80"
+};
+
+const defaultCategories = [
+    { id: 'com', name: 'Cơm phần' },
+    { id: 'monman', name: 'Món mặn' },
+    { id: 'canh', name: 'Canh & Rau' },
+    { id: 'nuoc', name: 'Nước uống' }
+];
+
+function createDefaultFoodOptions() {
+    return [
+        {
+            id: 'size',
+            name: 'Chọn phần ăn',
+            type: 'single',
+            required: true,
+            choices: [
+                { name: 'Phần vừa', add: 0 },
+                { name: 'Phần lớn', add: 10000 }
+            ]
+        },
+        {
+            id: 'topping',
+            name: 'Món gọi thêm',
+            type: 'multiple',
+            required: false,
+            choices: [
+                { name: 'Thêm trứng ốp la', add: 8000 },
+                { name: 'Thêm cơm trắng', add: 5000 },
+                { name: 'Thêm chả trứng', add: 12000 }
+            ]
+        }
+    ];
+}
+
+const defaultMenuItems = [
+    {
+        id: 1,
+        category: 'com',
+        name: "Cơm Sườn Nướng Mật Ong",
+        desc: "Sườn cốt lết ướp mật ong nướng than hoa, kèm đồ chua, mỡ hành và nước mắm tỏi ớt.",
+        price: 45000,
+        img: "https://images.unsplash.com/photo-1544025162-d76694265947?w=400&q=80",
+        options: createDefaultFoodOptions()
+    },
+    {
+        id: 2,
+        category: 'com',
+        name: "Cơm Sườn Bì Chả",
+        desc: "Đầy đủ sườn nướng, bì thính, chả trứng hấp nóng hổi.",
+        price: 55000,
+        img: "https://images.unsplash.com/photo-1512058564366-18510be2db19?w=400&q=80",
+        options: createDefaultFoodOptions()
+    },
+    {
+        id: 3,
+        category: 'com',
+        name: "Cơm Gà Kho Gừng",
+        desc: "Đùi gà ta kho gừng đậm đà, ăn kèm cơm trắng dẻo thơm.",
+        price: 48000,
+        img: "https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?w=400&q=80",
+        options: createDefaultFoodOptions()
+    },
+    {
+        id: 4,
+        category: 'monman',
+        name: "Thịt Kho Tàu Trứng Vịt",
+        desc: "Phần thịt ba rọi kho mềm rục cùng trứng vịt béo ngậy, nước dừa tươi.",
+        price: 50000,
+        img: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=400&q=80",
+        options: createDefaultFoodOptions()
+    },
+    {
+        id: 5,
+        category: 'canh',
+        name: "Canh Chua Cá Lóc",
+        desc: "Nước dùng chua thanh với thơm, cà chua, đậu bắp, giá đỗ và cá lóc tươi.",
+        price: 35000,
+        img: "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=400&q=80",
+        options: [
+            {
+                id: 'spice',
+                name: 'Độ cay',
+                type: 'single',
+                required: true,
+                choices: [
+                    { name: 'Không cay', add: 0 },
+                    { name: 'Cay nhẹ', add: 0 },
+                    { name: 'Cay nhiều', add: 0 }
+                ]
+            }
+        ]
+    },
+    {
+        id: 6,
+        category: 'nuoc',
+        name: "Trà Đào Cam Sả",
+        desc: "Trà đen ủ mới kết hợp đào miếng giòn ngọt và hương sả tươi.",
+        price: 30000,
+        img: "https://images.unsplash.com/photo-1556679343-c7306c1976bc?w=400&q=80",
+        options: [
+            {
+                id: 'size',
+                name: 'Kích cỡ',
+                type: 'single',
+                required: true,
+                choices: [
+                    { name: 'Size M', add: 0 },
+                    { name: 'Size L', add: 8000 }
+                ]
+            },
+            {
+                id: 'topping',
+                name: 'Topping',
+                type: 'multiple',
+                required: false,
+                choices: [
+                    { name: 'Thêm đào miếng', add: 10000 },
+                    { name: 'Trân châu trắng', add: 7000 }
+                ]
+            }
+        ]
+    },
+    {
+        id: 7,
+        category: 'nuoc',
+        name: "Nước Sâm Mía Lau",
+        desc: "Nấu thủ công tại quán, thanh mát, ít ngọt.",
+        price: 15000,
+        img: "https://images.unsplash.com/photo-1541696432-82c6da8ce7bf?w=400&q=80",
+        options: [
+            {
+                id: 'ice',
+                name: 'Lượng đá',
+                type: 'single',
+                required: true,
+                choices: [
+                    { name: 'Đá chung', add: 0 },
+                    { name: 'Ít đá', add: 0 },
+                    { name: 'Đá riêng', add: 0 }
+                ]
+            }
+        ]
+    }
+];
+
+const orderStatuses = [
+    "Đơn mới",
+    "Đang thực hiện",
+    "Hoàn thành"
+];
+
+function normalizeOrderStatus(status) {
+    if (orderStatuses.includes(status)) return status;
+    if (status === "Đang chuẩn bị" || status === "Đang giao") return "Đang thực hiện";
+    return "Đơn mới";
+}
+
+function getStatusButtonClass(status, isActive) {
+    if (!isActive) {
+        return "bg-white text-gray-600 border-gray-200 hover:bg-gray-50";
+    }
+    if (status === "Đơn mới") {
+        return "bg-orange-500 text-white border-orange-500 shadow-sm";
+    }
+    if (status === "Đang thực hiện") {
+        return "bg-amber-500 text-white border-amber-500 shadow-sm";
+    }
+    return "bg-green-600 text-white border-green-600 shadow-sm";
+}
+
+function normalizeMenuItem(item) {
+    return {
+        ...item,
+        options: Array.isArray(item.options) ? item.options : createDefaultFoodOptions()
+    };
+}
+
+let storeInfo = JSON.parse(localStorage.getItem('store_info')) || defaultStoreInfo;
+let storeCategories = JSON.parse(localStorage.getItem('store_categories')) || defaultCategories;
+let menuItems = (JSON.parse(localStorage.getItem('menu_items')) || defaultMenuItems).map(normalizeMenuItem);
+let orders = (JSON.parse(localStorage.getItem('store_orders')) || []).map(o => ({
+    ...o,
+    status: normalizeOrderStatus(o.status)
+}));
+let cart = JSON.parse(localStorage.getItem('single_store_cart')) || [];
+
+let currentCategory = 'all';
+let searchQuery = '';
+let activeModalItem = null;
+let modalQty = 1;
+let toastTimer = null;
+let fulfillmentMode = 'delivery'; // 'delivery' | 'pickup'
+
+// Biến theo dõi đơn mới cho Admin
+let adminPollTimer = null;
+let lastKnownOrderIds = new Set(orders.map(o => o.id));
+let adminToastTimer = null;
+
+const formatVND = (num) => Number(num || 0).toLocaleString('vi-VN') + 'đ';
+
+function escapeAttr(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function getCategoryName(catId) {
+    const found = storeCategories.find(c => c.id === catId);
+    return found ? found.name : catId;
+}
+
+function getActiveDeliveryFee() {
+    return fulfillmentMode === 'pickup' ? 0 : Number(storeInfo.deliveryFee || 0);
+}
+
+function setFulfillmentMode(mode) {
+    fulfillmentMode = mode === 'pickup' ? 'pickup' : 'delivery';
+
+    const deliveryBtn = document.getElementById('mode-delivery-btn');
+    const pickupBtn = document.getElementById('mode-pickup-btn');
+    const addressWrap = document.getElementById('delivery-address-wrap');
+    const pickupNote = document.getElementById('pickup-address-note');
+    const pickupAddr = document.getElementById('pickup-store-address');
+
+    const activeCls = ['bg-orange-500', 'text-white', 'border-orange-500'];
+    const inactiveCls = ['bg-white', 'text-gray-700', 'border-gray-200', 'hover:border-orange-500'];
+
+    if (deliveryBtn && pickupBtn) {
+        if (fulfillmentMode === 'delivery') {
+            deliveryBtn.classList.remove(...inactiveCls);
+            deliveryBtn.classList.add(...activeCls);
+            pickupBtn.classList.remove(...activeCls);
+            pickupBtn.classList.add(...inactiveCls);
+        } else {
+            pickupBtn.classList.remove(...inactiveCls);
+            pickupBtn.classList.add(...activeCls);
+            deliveryBtn.classList.remove(...activeCls);
+            deliveryBtn.classList.add(...inactiveCls);
+        }
+    }
+
+    if (addressWrap) addressWrap.classList.toggle('hidden', fulfillmentMode === 'pickup');
+    if (pickupNote) {
+        pickupNote.classList.toggle('hidden', fulfillmentMode !== 'pickup');
+        if (pickupAddr) pickupAddr.innerText = storeInfo.address || '';
+    }
+
+    updateCartUI();
+}
+
+function showToast(message) {
+    const toast = document.getElementById('toast-notification');
+    if (!toast) return;
+    document.getElementById('toast-text').innerText = message;
+    toast.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+    }, 2000);
+}
+
+// ==================== THÔNG BÁO ĐƠN MỚI (ADMIN) ====================
+function playNewOrderSound() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        const osc1 = ctx.createOscillator();
+        const gain1 = ctx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(880, now);
+        gain1.gain.setValueAtTime(0.25, now);
+        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc1.connect(gain1);
+        gain1.connect(ctx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.35);
+
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(1174.66, now + 0.15);
+        gain2.gain.setValueAtTime(0.25, now + 0.15);
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        osc2.start(now + 0.15);
+        osc2.stop(now + 0.6);
+    } catch (e) {
+        // Bỏ qua nếu trình duyệt chặn autoplay
+    }
+}
+
+function showAdminNewOrderAlert(newOrders) {
+    const latest = newOrders[0];
+    const toast = document.getElementById('admin-new-order-toast');
+    const detail = document.getElementById('admin-toast-detail');
+
+    if (toast && detail) {
+        detail.innerText = newOrders.length === 1
+            ? `Đơn #${latest.id} - ${latest.customerName} (${formatVND(latest.total)})`
+            : `Vừa nhận thêm ${newOrders.length} đơn hàng mới!`;
+        toast.classList.remove('hidden');
+        clearTimeout(adminToastTimer);
+        adminToastTimer = setTimeout(() => {
+            dismissAdminToast();
+        }, 8000);
+    }
+
+    document.title = `(${newOrders.length}) ĐƠN MỚI! - Quản trị quán`;
+    playNewOrderSound();
+}
+
+function dismissAdminToast() {
+    const toast = document.getElementById('admin-new-order-toast');
+    if (toast) toast.classList.add('hidden');
+    if (window.location.hash === '#admin') {
+        document.title = `Quản trị quán - ${storeInfo.name}`;
+    }
+}
+
+function checkForNewOrders() {
+    if (window.location.hash !== '#admin') return;
+
+    const latestOrders = (JSON.parse(localStorage.getItem('store_orders')) || []).map(o => ({
+        ...o,
+        status: normalizeOrderStatus(o.status)
+    }));
+    const newOrders = latestOrders.filter(o => !lastKnownOrderIds.has(o.id));
+
+    if (newOrders.length > 0) {
+        orders = latestOrders;
+        lastKnownOrderIds = new Set(latestOrders.map(o => o.id));
+        renderAdminOrders();
+        showAdminNewOrderAlert(newOrders);
+    } else if (latestOrders.length !== orders.length) {
+        orders = latestOrders;
+        lastKnownOrderIds = new Set(latestOrders.map(o => o.id));
+        renderAdminOrders();
+    }
+}
+
+function startAdminAutoRefresh() {
+    stopAdminAutoRefresh();
+    const currentOrders = JSON.parse(localStorage.getItem('store_orders')) || [];
+    lastKnownOrderIds = new Set(currentOrders.map(o => o.id));
+    adminPollTimer = setInterval(checkForNewOrders, 3000);
+}
+
+function stopAdminAutoRefresh() {
+    if (adminPollTimer) {
+        clearInterval(adminPollTimer);
+        adminPollTimer = null;
+    }
+}
+
+window.addEventListener('storage', (e) => {
+    if (e.key === 'store_orders' && window.location.hash === '#admin') {
+        checkForNewOrders();
+    }
+});
+
+// Điều hướng bằng hash (#admin)
+function handleRoute() {
+    const isAdmin = window.location.hash === '#admin';
+    document.getElementById('customer-view').classList.toggle('hidden', isAdmin);
+    document.getElementById('admin-view').classList.toggle('hidden', !isAdmin);
+
+    if (isAdmin) {
+        closeCart();
+        document.title = `Quản trị quán - ${storeInfo.name}`;
+        storeCategories = JSON.parse(localStorage.getItem('store_categories')) || defaultCategories;
+        renderAdminOrders();
+        renderAdminCategories();
+        populateMenuCategorySelect();
+        renderAdminMenuTable();
+        renderOptionGroupsEditor(createDefaultFoodOptions());
+        fillStoreForm();
+        startAdminAutoRefresh();
+    } else {
+        stopAdminAutoRefresh();
+        dismissAdminToast();
+        storeCategories = JSON.parse(localStorage.getItem('store_categories')) || defaultCategories;
+        menuItems = (JSON.parse(localStorage.getItem('menu_items')) || defaultMenuItems).map(normalizeMenuItem);
+        storeInfo = JSON.parse(localStorage.getItem('store_info')) || defaultStoreInfo;
+        if (currentCategory !== 'all' && !storeCategories.some(c => c.id === currentCategory)) {
+            currentCategory = 'all';
+        }
+        renderStoreInfo();
+        renderCategories();
+        renderMenu();
+        setFulfillmentMode(fulfillmentMode);
+    }
+}
+
+window.addEventListener('hashchange', handleRoute);
+
+// ==================== PHẦN KHÁCH HÀNG ====================
+function renderStoreInfo() {
+    document.getElementById('store-name-header').innerText = storeInfo.name;
+    document.getElementById('store-name-footer').innerText = storeInfo.name;
+    document.title = `${storeInfo.name} - Đặt món trực tuyến`;
+
+    document.getElementById('store-info').innerHTML = `
+        <div class="h-44 sm:h-56 relative">
+            <img src="${storeInfo.coverImg}" alt="${storeInfo.name}" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent flex items-end p-5 sm:p-6">
+                <div class="text-white">
+                    <h1 class="text-2xl sm:text-3xl font-bold">${storeInfo.name}</h1>
+                    <p class="text-sm text-gray-200 mt-1">${storeInfo.tagline}</p>
+                </div>
+            </div>
+        </div>
+        <div class="p-4 sm:px-6 flex flex-wrap gap-x-6 gap-y-2 text-xs sm:text-sm text-gray-600">
+            <span class="flex items-center gap-1.5"><i class="fa-solid fa-location-dot text-orange-500"></i> ${storeInfo.address}</span>
+            <span class="flex items-center gap-1.5"><i class="fa-regular fa-clock text-orange-500"></i> Mở cửa: ${storeInfo.hours}</span>
+            <span class="flex items-center gap-1.5"><i class="fa-solid fa-phone text-orange-500"></i> ${storeInfo.phone}</span>
+        </div>
+    `;
+}
+
+function renderCategories() {
+    const container = document.getElementById('category-list');
+    const allCats = [{ id: 'all', name: 'Tất cả' }, ...storeCategories];
+    container.innerHTML = allCats.map(cat => `
+        <button onclick="selectCategory('${cat.id}')" 
+            class="px-4 py-2 rounded-full whitespace-nowrap text-sm font-medium transition border
+            ${currentCategory === cat.id ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-gray-700 border-gray-200 hover:border-orange-500'}">
+            ${escapeAttr(cat.name)}
+        </button>
+    `).join('');
+}
+
+function selectCategory(id) {
+    currentCategory = id;
+    renderCategories();
+    renderMenu();
+}
+
+function handleSearch(val) {
+    searchQuery = val.toLowerCase();
+    renderMenu();
+}
+
+function renderMenu() {
+    const filtered = menuItems.filter(item => {
+        const matchCat = currentCategory === 'all' || item.category === currentCategory;
+        const matchSearch = item.name.toLowerCase().includes(searchQuery) || 
+                            (item.desc || '').toLowerCase().includes(searchQuery);
+        return matchCat && matchSearch;
+    });
+
+    const grid = document.getElementById('menu-grid');
+    if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-12 text-gray-400">Không tìm thấy món ăn phù hợp.</div>`;
+        return;
+    }
+
+    grid.innerHTML = filtered.map(item => `
+        <div onclick="openItemModal(${item.id})" class="menu-card bg-white p-4 rounded-2xl border border-gray-100 cursor-pointer flex gap-4 shadow-sm">
+            <img src="${item.img || 'https://via.placeholder.com/150?text=Mon+An'}" alt="${item.name}" class="w-24 h-24 rounded-xl object-cover flex-shrink-0">
+            <div class="flex-1 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-gray-900">${escapeAttr(item.name)}</h3>
+                    <p class="text-xs text-gray-500 line-clamp-2 mt-1">${escapeAttr(item.desc || '')}</p>
+                </div>
+                <div class="flex items-center justify-between mt-2">
+                    <span class="font-bold text-orange-600">${formatVND(item.price)}</span>
+                    <button class="w-7 h-7 bg-orange-500 text-white rounded-full flex items-center justify-center hover:bg-orange-600">
+                        <i class="fa-solid fa-plus text-xs"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function getItemOptionGroups(item) {
+    return Array.isArray(item.options) ? item.options : [];
+}
+
+function openItemModal(itemId) {
+    activeModalItem = normalizeMenuItem(menuItems.find(m => m.id === itemId) || {});
+    if (!activeModalItem.id) return;
+    modalQty = 1;
+
+    document.getElementById('modal-item-img').src = activeModalItem.img || 'https://via.placeholder.com/400?text=Mon+An';
+    document.getElementById('modal-item-name').innerText = activeModalItem.name;
+    document.getElementById('modal-item-desc').innerText = activeModalItem.desc || '';
+    document.getElementById('modal-item-base-price').innerText = formatVND(activeModalItem.price);
+    document.getElementById('modal-note').value = '';
+    document.getElementById('modal-qty').innerText = modalQty;
+
+    const optionsContainer = document.getElementById('modal-sizes');
+    const toppingsContainer = document.getElementById('modal-toppings');
+    const groups = getItemOptionGroups(activeModalItem);
+
+    if (groups.length === 0) {
+        optionsContainer.innerHTML = `<p class="text-xs text-gray-400">Món này không có tùy chọn thêm.</p>`;
+        toppingsContainer.innerHTML = '';
+    } else {
+        optionsContainer.innerHTML = groups.map((group, gIdx) => {
+            const isSingle = group.type !== 'multiple';
+            const inputType = isSingle ? 'radio' : 'checkbox';
+            const badgeText = group.required ? '(Bắt buộc)' : '(Không bắt buộc)';
+            const choicesHtml = (group.choices || []).map((choice, cIdx) => {
+                const checkedAttr = isSingle && group.required && cIdx === 0 ? 'checked' : '';
+                return `
+                    <label class="flex items-center justify-between p-2.5 border rounded-lg cursor-pointer hover:bg-gray-50">
+                        <div class="flex items-center gap-2">
+                            <input type="${inputType}" name="opt-group-${gIdx}" value="${cIdx}" ${checkedAttr} onchange="updateModalPrice()" class="accent-orange-500">
+                            <span class="text-sm">${escapeAttr(choice.name)}</span>
+                        </div>
+                        <span class="text-sm text-gray-500">+${formatVND(choice.add)}</span>
+                    </label>
+                `;
+            }).join('');
+
+            return `
+                <div class="mb-3 last:mb-0">
+                    <h4 class="font-semibold text-sm mb-2">${escapeAttr(group.name)} <span class="text-xs font-normal text-gray-400">${badgeText}</span></h4>
+                    <div class="space-y-2">${choicesHtml}</div>
+                </div>
+            `;
+        }).join('');
+        toppingsContainer.innerHTML = '';
+    }
+
+    updateModalPrice();
+    document.getElementById('item-modal').classList.remove('hidden');
+}
+
+function closeItemModal() {
+    document.getElementById('item-modal').classList.add('hidden');
+}
+
+function changeModalQty(delta) {
+    modalQty = Math.max(1, modalQty + delta);
+    document.getElementById('modal-qty').innerText = modalQty;
+    updateModalPrice();
+}
+
+function collectSelectedOptions() {
+    const groups = getItemOptionGroups(activeModalItem);
+    const selectedLabels = [];
+    let extraPrice = 0;
+
+    groups.forEach((group, gIdx) => {
+        const inputs = Array.from(document.querySelectorAll(`input[name="opt-group-${gIdx}"]:checked`));
+        inputs.forEach(el => {
+            const choice = (group.choices || [])[Number(el.value)];
+            if (choice) {
+                extraPrice += Number(choice.add || 0);
+                selectedLabels.push(choice.name);
+            }
+        });
+    });
+
+    return { selectedLabels, extraPrice };
+}
+
+function updateModalPrice() {
+    if (!activeModalItem) return;
+    const { extraPrice } = collectSelectedOptions();
+    const total = Number(activeModalItem.price || 0) + extraPrice;
+    document.getElementById('modal-total-price').innerText = formatVND(total * modalQty);
+}
+
+function confirmAddToCart() {
+    if (!activeModalItem) return;
+    const groups = getItemOptionGroups(activeModalItem);
+
+    for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+        const group = groups[gIdx];
+        if (group.required && (group.choices || []).length > 0) {
+            const checkedCount = document.querySelectorAll(`input[name="opt-group-${gIdx}"]:checked`).length;
+            if (checkedCount === 0) {
+                alert(`Vui lòng chọn "${group.name}".`);
+                return;
+            }
+        }
+    }
+
+    const { selectedLabels, extraPrice } = collectSelectedOptions();
+    const note = document.getElementById('modal-note').value.trim();
+    const unitPrice = Number(activeModalItem.price || 0) + extraPrice;
+
+    cart.push({
+        cartId: Date.now(),
+        itemId: activeModalItem.id,
+        name: activeModalItem.name,
+        optionsSummary: selectedLabels.join(', '),
+        note,
+        unitPrice,
+        qty: modalQty
+    });
+
+    saveCart();
+    closeItemModal();
+    showToast(`Đã thêm ${modalQty}x ${activeModalItem.name}`);
+}
+
+function openCart() {
+    const drawer = document.getElementById('cart-drawer');
+    const overlay = document.getElementById('cart-overlay');
+    drawer.classList.remove('translate-x-full');
+    overlay.classList.remove('hidden');
+}
+
+function closeCart() {
+    const drawer = document.getElementById('cart-drawer');
+    const overlay = document.getElementById('cart-overlay');
+    drawer.classList.add('translate-x-full');
+    overlay.classList.add('hidden');
+}
+
+function toggleCart() {
+    const drawer = document.getElementById('cart-drawer');
+    const isClosed = drawer.classList.contains('translate-x-full');
+    if (isClosed) {
+        openCart();
+    } else {
+        closeCart();
+    }
+}
+
+function openCartFromOrderBar() {
+    if (cart.length === 0) return;
+    openCart();
+}
+
+function saveCart() {
+    localStorage.setItem('single_store_cart', JSON.stringify(cart));
+    updateCartUI();
+}
+
+function updateCartQty(cartId, delta) {
+    const idx = cart.findIndex(item => item.cartId === cartId);
+    if (idx === -1) return;
+    cart[idx].qty += delta;
+    if (cart[idx].qty <= 0) cart.splice(idx, 1);
+    saveCart();
+}
+
+function formatCartItemOptions(item) {
+    if (item.optionsSummary) return item.optionsSummary;
+    const parts = [];
+    if (item.size) parts.push(item.size);
+    if (Array.isArray(item.toppings) && item.toppings.length) parts.push(item.toppings.join(', '));
+    return parts.join(', ');
+}
+
+function updateCartUI() {
+    const totalItems = cart.reduce((sum, item) => sum + item.qty, 0);
+    const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+    const fee = getActiveDeliveryFee();
+    const total = subtotal + fee;
+
+    document.getElementById('cart-badge').innerText = totalItems;
+
+    const stickyBar = document.getElementById('sticky-order-bar');
+    if (stickyBar) {
+        if (totalItems > 0 && window.location.hash !== '#admin') {
+            stickyBar.classList.remove('hidden');
+            document.getElementById('sticky-order-summary').innerText = `${totalItems} món trong giỏ`;
+            document.getElementById('sticky-order-subtotal').innerText = formatVND(subtotal);
+        } else {
+            stickyBar.classList.add('hidden');
+        }
+    }
+
+    const container = document.getElementById('cart-items');
+    const checkoutBtn = document.getElementById('checkout-btn');
+
+    if (cart.length === 0) {
+        container.innerHTML = `<div class="text-center py-12 text-gray-400"><i class="fa-solid fa-basket-shopping text-4xl mb-2"></i><p>Giỏ hàng trống</p></div>`;
+        checkoutBtn.disabled = true;
+        document.getElementById('cart-subtotal').innerText = '0đ';
+        document.getElementById('cart-delivery-fee').innerText = fee === 0 ? 'Miễn phí' : formatVND(fee);
+        document.getElementById('cart-total').innerText = '0đ';
+        return;
+    }
+
+    checkoutBtn.disabled = false;
+    container.innerHTML = cart.map(item => {
+        const optText = formatCartItemOptions(item);
+        return `
+            <div class="flex justify-between gap-3 border-b pb-3">
+                <div class="flex-1">
+                    <p class="font-bold text-sm">${escapeAttr(item.name)}</p>
+                    ${optText ? `<p class="text-xs text-gray-500">${escapeAttr(optText)}</p>` : ''}
+                    ${item.note ? `<p class="text-xs text-orange-600 italic">Ghi chú: ${escapeAttr(item.note)}</p>` : ''}
+                    <p class="text-sm font-semibold text-orange-600 mt-1">${formatVND(item.unitPrice * item.qty)}</p>
+                </div>
+                <div class="flex items-center border rounded-lg h-8 self-center">
+                    <button onclick="updateCartQty(${item.cartId}, -1)" class="px-2.5 text-orange-500 font-bold">-</button>
+                    <span class="px-2 text-xs font-bold">${item.qty}</span>
+                    <button onclick="updateCartQty(${item.cartId}, 1)" class="px-2.5 text-orange-500 font-bold">+</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    document.getElementById('cart-subtotal').innerText = formatVND(subtotal);
+    document.getElementById('cart-delivery-fee').innerText = fee === 0 ? 'Miễn phí' : formatVND(fee);
+    document.getElementById('cart-total').innerText = formatVND(total);
+}
+
+function placeOrder() {
+    const name = document.getElementById('customer-name').value.trim();
+    const phone = document.getElementById('customer-phone').value.trim();
+    const address = fulfillmentMode === 'pickup'
+        ? `Lấy tại quán: ${storeInfo.address}`
+        : document.getElementById('customer-address').value.trim();
+
+    if (!name || !phone || (fulfillmentMode === 'delivery' && !address)) {
+        alert(fulfillmentMode === 'pickup'
+            ? 'Vui lòng nhập đầy đủ tên và số điện thoại.'
+            : 'Vui lòng nhập đầy đủ tên, số điện thoại và địa chỉ giao hàng.');
+        return;
+    }
+
+    const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+    const fee = getActiveDeliveryFee();
+    const total = subtotal + fee;
+    const itemCount = cart.reduce((sum, item) => sum + item.qty, 0);
+
+    const newOrder = {
+        id: 'DH' + Date.now().toString().slice(-6),
+        createdAt: new Date().toLocaleString('vi-VN'),
+        fulfillmentMode,
+        customerName: name,
+        customerPhone: phone,
+        customerAddress: address,
+        items: [...cart],
+        subtotal,
+        deliveryFee: fee,
+        total,
+        status: "Đơn mới"
+    };
+    orders.unshift(newOrder);
+    lastKnownOrderIds.add(newOrder.id);
+    localStorage.setItem('store_orders', JSON.stringify(orders));
+
+    document.getElementById('order-summary').innerHTML = `
+        <p><span class="text-gray-500">Mã đơn:</span> <strong>#${newOrder.id}</strong></p>
+        <p><span class="text-gray-500">Hình thức:</span> <strong>${fulfillmentMode === 'pickup' ? 'Lấy tại quán' : 'Giao tận nơi'}</strong></p>
+        <p><span class="text-gray-500">Người nhận:</span> <strong>${escapeAttr(name)}</strong></p>
+        <p><span class="text-gray-500">SĐT:</span> ${escapeAttr(phone)}</p>
+        <p><span class="text-gray-500">Địa chỉ:</span> ${escapeAttr(address)}</p>
+        <p class="pt-1 border-t"><span class="text-gray-500">Số lượng món:</span> ${itemCount} món</p>
+        <p><span class="text-gray-500">Tổng thanh toán:</span> <strong class="text-orange-600">${formatVND(total)}</strong></p>
+    `;
+
+    closeCart();
+    document.getElementById('order-success-modal').classList.remove('hidden');
+
+    cart = [];
+    saveCart();
+}
+
+function closeSuccessModal() {
+    document.getElementById('order-success-modal').classList.add('hidden');
+}
+
+// ==================== PHẦN QUẢN TRỊ (#admin) ====================
+function switchAdminTab(tab) {
+    ['orders', 'categories', 'menu', 'store'].forEach(t => {
+        document.getElementById(`admin-tab-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tab) {
+            btn.classList.add('border-orange-500', 'text-orange-600');
+            btn.classList.remove('border-transparent', 'text-gray-500');
+        } else {
+            btn.classList.remove('border-orange-500', 'text-orange-600');
+            btn.classList.add('border-transparent', 'text-gray-500');
+        }
+    });
+}
+
+function renderAdminOrders() {
+    orders = (JSON.parse(localStorage.getItem('store_orders')) || []).map(o => ({
+        ...o,
+        status: normalizeOrderStatus(o.status)
+    }));
+    document.getElementById('admin-order-count').innerText = orders.length;
+    const container = document.getElementById('admin-orders-list');
+
+    if (orders.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-2xl p-10 text-center text-gray-400 border">Chưa có đơn hàng nào.</div>`;
+        return;
+    }
+
+    container.innerHTML = orders.map(order => `
+        <div class="bg-white rounded-2xl p-5 shadow-sm border space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b">
+                <div>
+                    <span class="font-bold text-gray-900">Đơn #${order.id}</span>
+                    <span class="text-xs text-gray-400 ml-2">${order.createdAt}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    ${orderStatuses.map(s => {
+                        const active = order.status === s;
+                        return `
+                            <button type="button"
+                                onclick="updateOrderStatus('${order.id}', '${s}')"
+                                aria-pressed="${active}"
+                                class="text-xs font-semibold border rounded-lg px-3 py-1.5 transition ${getStatusButtonClass(s, active)}">
+                                ${s}
+                            </button>
+                        `;
+                    }).join('')}
+                    <button type="button" onclick="deleteOrder('${order.id}')" class="text-red-500 hover:bg-red-50 p-1.5 rounded-lg ml-1" title="Xóa đơn">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div class="space-y-1">
+                    <p><i class="fa-solid fa-user text-gray-400 w-5"></i> <strong>${escapeAttr(order.customerName)}</strong></p>
+                    <p><i class="fa-solid fa-phone text-gray-400 w-5"></i> ${escapeAttr(order.customerPhone)}</p>
+                    <p><i class="fa-solid ${order.fulfillmentMode === 'pickup' ? 'fa-store' : 'fa-location-dot'} text-gray-400 w-5"></i> ${escapeAttr(order.customerAddress)}</p>
+                </div>
+                <div class="bg-gray-50 rounded-xl p-3 space-y-1.5">
+                    ${order.items.map(i => {
+                        const optText = formatCartItemOptions(i);
+                        return `
+                            <div class="flex justify-between text-xs">
+                                <span><strong>${i.qty}x</strong> ${escapeAttr(i.name)}${optText ? ` (${escapeAttr(optText)})` : ''}${i.note ? ` - <em>${escapeAttr(i.note)}</em>` : ''}</span>
+                                <span class="font-semibold">${formatVND(i.unitPrice * i.qty)}</span>
+                            </div>
+                        `;
+                    }).join('')}
+                    <div class="flex justify-between text-sm font-bold pt-2 border-t text-orange-600">
+                        <span>Tổng cộng ${order.fulfillmentMode === 'pickup' ? '(lấy tại quán)' : '(gồm ship)'}</span>
+                        <span>${formatVND(order.total)}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function updateOrderStatus(orderId, status) {
+    const normalized = normalizeOrderStatus(status);
+    const idx = orders.findIndex(o => o.id === orderId);
+    if (idx === -1) return;
+    orders[idx].status = normalized;
+    localStorage.setItem('store_orders', JSON.stringify(orders));
+    renderAdminOrders();
+}
+
+function deleteOrder(orderId) {
+    if (!confirm('Bạn có chắc muốn xóa đơn hàng này?')) return;
+    orders = orders.filter(o => o.id !== orderId);
+    lastKnownOrderIds = new Set(orders.map(o => o.id));
+    localStorage.setItem('store_orders', JSON.stringify(orders));
+    renderAdminOrders();
+}
+
+// Quản lý danh mục
+function populateMenuCategorySelect(selectedId) {
+    const select = document.getElementById('item-category');
+    if (!select) return;
+    const prev = selectedId || select.value;
+    select.innerHTML = storeCategories.map(cat => `
+        <option value="${escapeAttr(cat.id)}">${escapeAttr(cat.name)}</option>
+    `).join('');
+    if (prev && storeCategories.some(c => c.id === prev)) {
+        select.value = prev;
+    }
+}
+
+function renderAdminCategories() {
+    const tbody = document.getElementById('admin-category-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = storeCategories.map(cat => {
+        const count = menuItems.filter(m => m.category === cat.id).length;
+        return `
+            <tr class="hover:bg-gray-50">
+                <td class="px-4 py-3 font-semibold text-gray-900">${escapeAttr(cat.name)}</td>
+                <td class="px-4 py-3 text-gray-600">${count} món</td>
+                <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                    <button onclick="editCategoryItem('${escapeAttr(cat.id)}')" class="text-blue-600 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg text-xs font-semibold">Sửa</button>
+                    <button onclick="deleteCategoryItem('${escapeAttr(cat.id)}')" class="text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg text-xs font-semibold">Xóa</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function saveCategoryItem(e) {
+    e.preventDefault();
+    const editId = document.getElementById('edit-category-id').value;
+    const name = document.getElementById('category-name').value.trim();
+    if (!name) return;
+
+    if (editId) {
+        const idx = storeCategories.findIndex(c => c.id === editId);
+        if (idx !== -1) storeCategories[idx].name = name;
+    } else {
+        const slug = name
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_|_$/g, '') || 'cat';
+        const uniqueId = storeCategories.some(c => c.id === slug) ? `${slug}_${Date.now().toString().slice(-4)}` : slug;
+        storeCategories.push({ id: uniqueId, name });
+    }
+
+    localStorage.setItem('store_categories', JSON.stringify(storeCategories));
+    resetCategoryForm();
+    renderAdminCategories();
+    populateMenuCategorySelect();
+    renderAdminMenuTable();
+    alert('Đã lưu danh mục!');
+}
+
+function editCategoryItem(id) {
+    const cat = storeCategories.find(c => c.id === id);
+    if (!cat) return;
+    document.getElementById('category-form-title').innerText = 'Chỉnh sửa danh mục';
+    document.getElementById('edit-category-id').value = cat.id;
+    document.getElementById('category-name').value = cat.name;
+}
+
+function deleteCategoryItem(id) {
+    if (storeCategories.length <= 1) {
+        alert('Cần giữ lại ít nhất 1 danh mục.');
+        return;
+    }
+    const inUse = menuItems.some(m => m.category === id);
+    if (inUse && !confirm('Danh mục này đang có món ăn. Xóa danh mục sẽ chuyển các món đó sang danh mục đầu tiên. Tiếp tục?')) {
+        return;
+    }
+
+    storeCategories = storeCategories.filter(c => c.id !== id);
+    const fallbackId = storeCategories[0].id;
+    menuItems = menuItems.map(m => m.category === id ? { ...m, category: fallbackId } : m);
+
+    localStorage.setItem('store_categories', JSON.stringify(storeCategories));
+    localStorage.setItem('menu_items', JSON.stringify(menuItems));
+
+    if (currentCategory === id) currentCategory = 'all';
+    renderAdminCategories();
+    populateMenuCategorySelect();
+    renderAdminMenuTable();
+}
+
+function resetCategoryForm() {
+    document.getElementById('admin-category-form').reset();
+    document.getElementById('edit-category-id').value = '';
+    document.getElementById('category-form-title').innerText = 'Thêm danh mục mới';
+}
+
+// Editor tùy chỉnh món ăn trong Admin
+function renderOptionGroupsEditor(groups) {
+    const container = document.getElementById('admin-option-groups');
+    if (!groups || groups.length === 0) {
+        container.innerHTML = `<p class="text-xs text-gray-400 italic">Chưa có nhóm tùy chọn nào. Bấm "Thêm nhóm tùy chọn" hoặc "Dùng mẫu gợi ý".</p>`;
+        return;
+    }
+
+    container.innerHTML = groups.map((group, gIdx) => {
+        const choices = Array.isArray(group.choices) ? group.choices : [];
+        return `
+            <div class="option-group-card bg-white border rounded-xl p-3.5 space-y-3" data-group-index="${gIdx}">
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <input type="text" value="${escapeAttr(group.name)}" placeholder="Tên nhóm (VD: Kích cỡ, Topping)" 
+                        class="opt-group-name sm:col-span-5 border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-orange-500">
+                    <select class="opt-group-type sm:col-span-3 border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-orange-500">
+                        <option value="single" ${group.type !== 'multiple' ? 'selected' : ''}>Chọn 1 (Radio)</option>
+                        <option value="multiple" ${group.type === 'multiple' ? 'selected' : ''}>Chọn nhiều (Checkbox)</option>
+                    </select>
+                    <label class="sm:col-span-3 flex items-center gap-1.5 text-xs font-medium text-gray-700">
+                        <input type="checkbox" class="opt-group-required accent-orange-500" ${group.required ? 'checked' : ''}>
+                        Bắt buộc
+                    </label>
+                    <button type="button" onclick="removeOptionGroupEditor(${gIdx})" class="sm:col-span-1 text-red-500 hover:bg-red-50 py-1.5 rounded-lg text-center" title="Xóa nhóm">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+
+                <div class="space-y-2 pl-2 border-l-2 border-orange-200">
+                    ${choices.map((choice, cIdx) => `
+                        <div class="flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                            <input type="text" value="${escapeAttr(choice.name)}" placeholder="Tên lựa chọn (VD: Size L)" 
+                                class="opt-choice-name flex-1 border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-orange-500">
+                            <input type="number" min="0" value="${Number(choice.add || 0)}" placeholder="Giá thêm" 
+                                class="opt-choice-add w-28 border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-orange-500">
+                            <button type="button" onclick="removeOptionChoiceEditor(${gIdx}, ${cIdx})" class="text-gray-400 hover:text-red-500 px-2 py-1" title="Xóa lựa chọn">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    `).join('')}
+                    <button type="button" onclick="addOptionChoiceEditor(${gIdx})" class="text-xs text-orange-600 font-semibold hover:underline">
+                        + Thêm lựa chọn
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function readOptionGroupsFromEditor() {
+    const cards = Array.from(document.querySelectorAll('#admin-option-groups .option-group-card'));
+    const result = [];
+
+    cards.forEach((card, idx) => {
+        const name = card.querySelector('.opt-group-name')?.value.trim();
+        const type = card.querySelector('.opt-group-type')?.value || 'single';
+        const required = Boolean(card.querySelector('.opt-group-required')?.checked);
+
+        const choices = [];
+        card.querySelectorAll('.opt-choice-name').forEach((nameInput, cIdx) => {
+            const cName = nameInput.value.trim();
+            const addInput = card.querySelectorAll('.opt-choice-add')[cIdx];
+            const cAdd = Math.max(0, Number(addInput?.value || 0));
+            if (cName) choices.push({ name: cName, add: cAdd });
+        });
+
+        if (name && choices.length > 0) {
+            result.push({
+                id: `grp_${Date.now()}_${idx}`,
+                name,
+                type,
+                required,
+                choices
+            });
+        }
+    });
+
+    return result;
+}
+
+function addOptionGroupEditor() {
+    const current = readOptionGroupsFromEditor();
+    current.push({
+        id: `grp_${Date.now()}`,
+        name: 'Tùy chọn mới',
+        type: 'single',
+        required: false,
+        choices: [{ name: 'Mặc định', add: 0 }]
+    });
+    renderOptionGroupsEditor(current);
+}
+
+function applyDefaultOptionPreset() {
+    renderOptionGroupsEditor(createDefaultFoodOptions());
+}
+
+function removeOptionGroupEditor(groupIdx) {
+    const current = readOptionGroupsFromEditor();
+    current.splice(groupIdx, 1);
+    renderOptionGroupsEditor(current);
+}
+
+function addOptionChoiceEditor(groupIdx) {
+    const current = readOptionGroupsFromEditor();
+    if (!current[groupIdx]) return;
+    current[groupIdx].choices.push({ name: '', add: 0 });
+    renderOptionGroupsEditor(current);
+}
+
+function removeOptionChoiceEditor(groupIdx, choiceIdx) {
+    const current = readOptionGroupsFromEditor();
+    if (!current[groupIdx]) return;
+    current[groupIdx].choices.splice(choiceIdx, 1);
+    renderOptionGroupsEditor(current);
+}
+
+function renderAdminMenuTable() {
+    const tbody = document.getElementById('admin-menu-tbody');
+    tbody.innerHTML = menuItems.map(item => {
+        const optCount = (item.options || []).reduce((sum, g) => sum + (g.choices || []).length, 0);
+        const groupCount = (item.options || []).length;
+        return `
+            <tr class="hover:bg-gray-50">
+                <td class="px-4 py-3 flex items-center gap-3">
+                    <img src="${item.img || 'https://via.placeholder.com/80?text=Mon'}" class="w-10 h-10 rounded-lg object-cover">
+                    <div>
+                        <p class="font-semibold text-gray-900">${escapeAttr(item.name)}</p>
+                        <p class="text-xs text-gray-400">${groupCount} nhóm tùy chọn (${optCount} lựa chọn)</p>
+                    </div>
+                </td>
+                <td class="px-4 py-3 text-gray-600">${escapeAttr(getCategoryName(item.category))}</td>
+                <td class="px-4 py-3 font-semibold text-orange-600">${formatVND(item.price)}</td>
+                <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                    <button onclick="editMenuItem(${item.id})" class="text-blue-600 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg text-xs font-semibold">Sửa</button>
+                    <button onclick="deleteMenuItem(${item.id})" class="text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg text-xs font-semibold">Xóa</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function saveMenuItem(e) {
+    e.preventDefault();
+    const editId = document.getElementById('edit-item-id').value;
+    const itemData = {
+        name: document.getElementById('item-name').value.trim(),
+        category: document.getElementById('item-category').value,
+        price: Number(document.getElementById('item-price').value),
+        img: document.getElementById('item-img').value.trim(),
+        desc: document.getElementById('item-desc').value.trim(),
+        options: readOptionGroupsFromEditor()
+    };
+
+    if (editId) {
+        const idx = menuItems.findIndex(m => m.id === Number(editId));
+        if (idx !== -1) menuItems[idx] = { ...menuItems[idx], ...itemData };
+    } else {
+        menuItems.push({ id: Date.now(), ...itemData });
+    }
+
+    localStorage.setItem('menu_items', JSON.stringify(menuItems));
+    resetMenuForm();
+    renderAdminMenuTable();
+    renderAdminCategories();
+    alert('Đã lưu món ăn và tùy chỉnh!');
+}
+
+function editMenuItem(id) {
+    const item = normalizeMenuItem(menuItems.find(m => m.id === id) || {});
+    if (!item.id) return;
+    populateMenuCategorySelect(item.category);
+    document.getElementById('menu-form-title').innerText = 'Chỉnh sửa món ăn';
+    document.getElementById('edit-item-id').value = item.id;
+    document.getElementById('item-name').value = item.name;
+    document.getElementById('item-category').value = item.category;
+    document.getElementById('item-price').value = item.price;
+    document.getElementById('item-img').value = item.img || '';
+    document.getElementById('item-desc').value = item.desc || '';
+    renderOptionGroupsEditor(item.options);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function deleteMenuItem(id) {
+    if (!confirm('Bạn có chắc muốn xóa món này khỏi thực đơn?')) return;
+    menuItems = menuItems.filter(m => m.id !== id);
+    localStorage.setItem('menu_items', JSON.stringify(menuItems));
+    renderAdminMenuTable();
+    renderAdminCategories();
+}
+
+function resetMenuForm() {
+    document.getElementById('admin-menu-form').reset();
+    document.getElementById('edit-item-id').value = '';
+    document.getElementById('menu-form-title').innerText = 'Thêm món mới';
+    populateMenuCategorySelect();
+    renderOptionGroupsEditor(createDefaultFoodOptions());
+}
+
+function fillStoreForm() {
+    document.getElementById('store-input-name').value = storeInfo.name;
+    document.getElementById('store-input-tagline').value = storeInfo.tagline || '';
+    document.getElementById('store-input-address').value = storeInfo.address;
+    document.getElementById('store-input-hours').value = storeInfo.hours || '';
+    document.getElementById('store-input-phone').value = storeInfo.phone || '';
+    document.getElementById('store-input-fee').value = storeInfo.deliveryFee;
+    document.getElementById('store-input-cover').value = storeInfo.coverImg || '';
+}
+
+function saveStoreInfo(e) {
+    e.preventDefault();
+    storeInfo = {
+        name: document.getElementById('store-input-name').value.trim(),
+        tagline: document.getElementById('store-input-tagline').value.trim(),
+        address: document.getElementById('store-input-address').value.trim(),
+        hours: document.getElementById('store-input-hours').value.trim(),
+        phone: document.getElementById('store-input-phone').value.trim(),
+        deliveryFee: Number(document.getElementById('store-input-fee').value),
+        coverImg: document.getElementById('store-input-cover').value.trim()
+    };
+    localStorage.setItem('store_info', JSON.stringify(storeInfo));
+    alert('Đã cập nhật thông tin quán!');
+}
+
+handleRoute();

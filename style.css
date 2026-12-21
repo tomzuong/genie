@@ -1,0 +1,32 @@
+/* Ẩn thanh cuộn cho thanh danh mục & tab ngang */
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+/* Hiệu ứng hover thẻ món ăn */
+.menu-card {
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.menu-card:hover {
+    border-color: #f97316;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+}
+
+/* Tùy chỉnh thanh cuộn cho giỏ hàng */
+#cart-items::-webkit-scrollbar {
+    width: 5px;
+}
+#cart-items::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+#cart-items::-webkit-scrollbar-thumb {
+    background: #ccc;
+    border-radius: 10px;
+}
+#cart-items::-webkit-scrollbar-thumb:hover {
+    background: #f97316;
+}
