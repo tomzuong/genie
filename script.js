@@ -33,45 +33,95 @@ function initServerSync() {
 
 // Dữ liệu mặc định
 const defaultStoreInfo = {
-    name: "Bếp Nhà Mình",
-    tagline: "Cơm nhà chuẩn vị - Nấu mới mỗi ngày",
-    address: "123 Đường Nguyễn Thị Minh Khai, Quận 1, TP.HCM",
-    hours: "07:00 - 21:30",
-    phone: "0901 234 567",
+    name: "Genie",
+    tagline: "Thần đèn pha nước",
+    address: "83/19 Lê Văn Thọ",
+    hours: "8h00-22h00",
+    phone: "0965618445",
     deliveryFee: 15000,
     feePerKm: 5000,
     autoAcceptOrders: false,
-    coverImg: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=1000&q=80"
+    coverImg: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=1200&q=80"
 };
 
 const defaultCategories = [
-    { id: 'com', name: 'Cơm phần' },
-    { id: 'monman', name: 'Món mặn' },
-    { id: 'canh', name: 'Canh & Rau' },
-    { id: 'nuoc', name: 'Nước uống' }
+    { id: 'coffee', name: 'Cà phê cơ bản' },
+    { id: 'banhmi', name: 'Bánh mì' },
+    { id: 'craftbeer', name: 'Bia thủ công' }
 ];
 
 function createDefaultFoodOptions() {
     return [
         {
-            id: 'size',
-            name: 'Chọn phần ăn',
+            id: 'temp',
+            name: 'Nhiệt độ / Kiểu dùng',
             type: 'single',
             required: true,
             choices: [
-                { name: 'Phần vừa', add: 0 },
-                { name: 'Phần lớn', add: 10000 }
+                { name: 'Đá', add: 0 },
+                { name: 'Nóng', add: 0 }
+            ]
+        },
+        {
+            id: 'extra',
+            name: 'Tùy chọn thêm',
+            type: 'multiple',
+            required: false,
+            choices: [
+                { name: 'Thêm shot cà phê', add: 12000 },
+                { name: 'Ít ngọt', add: 0 }
+            ]
+        }
+    ];
+}
+
+function createBanhMiOptions() {
+    return [
+        {
+            id: 'spice',
+            name: 'Độ cay',
+            type: 'single',
+            required: true,
+            choices: [
+                { name: 'Không ớt', add: 0 },
+                { name: 'Cay vừa', add: 0 },
+                { name: 'Cay nhiều', add: 0 }
             ]
         },
         {
             id: 'topping',
-            name: 'Món gọi thêm',
+            name: 'Thêm nhân',
             type: 'multiple',
             required: false,
             choices: [
-                { name: 'Thêm trứng ốp la', add: 8000 },
-                { name: 'Thêm cơm trắng', add: 5000 },
-                { name: 'Thêm chả trứng', add: 12000 }
+                { name: 'Thêm pate', add: 8000 },
+                { name: 'Thêm trứng ốp la', add: 10000 },
+                { name: 'Thêm chả lụa', add: 12000 }
+            ]
+        }
+    ];
+}
+
+function createCraftBeerOptions() {
+    return [
+        {
+            id: 'size',
+            name: 'Dung tích',
+            type: 'single',
+            required: true,
+            choices: [
+                { name: 'Lon / Ly 330ml', add: 0 },
+                { name: 'Pint 500ml', add: 25000 }
+            ]
+        },
+        {
+            id: 'serve',
+            name: 'Cách rót',
+            type: 'single',
+            required: true,
+            choices: [
+                { name: 'Ướp lạnh uống trực tiếp', add: 0 },
+                { name: 'Kèm ly đá riêng', add: 0 }
             ]
         }
     ];
@@ -80,111 +130,93 @@ function createDefaultFoodOptions() {
 const defaultMenuItems = [
     {
         id: 1,
-        category: 'com',
-        name: "Cơm Sườn Nướng Mật Ong",
-        desc: "Sườn cốt lết ướp mật ong nướng than hoa, kèm đồ chua, mỡ hành và nước mắm tỏi ớt.",
-        price: 45000,
-        img: "https://images.unsplash.com/photo-1544025162-d76694265947?w=400&q=80",
+        category: 'coffee',
+        name: "Cà Phê Đen Đá / Nóng",
+        desc: "Cà phê rang xay đậm vị, hậu ngọt nhẹ, đánh thức buổi sáng.",
+        price: 25000,
+        img: "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=400&q=80",
         options: createDefaultFoodOptions()
     },
     {
         id: 2,
-        category: 'com',
-        name: "Cơm Sườn Bì Chả",
-        desc: "Đầy đủ sườn nướng, bì thính, chả trứng hấp nóng hổi.",
-        price: 55000,
-        img: "https://images.unsplash.com/photo-1512058564366-18510be2db19?w=400&q=80",
+        category: 'coffee',
+        name: "Cà Phê Sữa Đá",
+        desc: "Cà phê phin truyền thống hòa quyện sữa đặc béo thơm.",
+        price: 30000,
+        img: "https://images.unsplash.com/photo-1572442388796-11668a67e53d?w=400&q=80",
         options: createDefaultFoodOptions()
     },
     {
         id: 3,
-        category: 'com',
-        name: "Cơm Gà Kho Gừng",
-        desc: "Đùi gà ta kho gừng đậm đà, ăn kèm cơm trắng dẻo thơm.",
-        price: 48000,
-        img: "https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?w=400&q=80",
+        category: 'coffee',
+        name: "Bạc Xỉu",
+        desc: "Nhiều sữa hơn cà phê, vị dịu nhẹ, dễ uống.",
+        price: 32000,
+        img: "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=400&q=80",
         options: createDefaultFoodOptions()
     },
     {
         id: 4,
-        category: 'monman',
-        name: "Thịt Kho Tàu Trứng Vịt",
-        desc: "Phần thịt ba rọi kho mềm rục cùng trứng vịt béo ngậy, nước dừa tươi.",
-        price: 50000,
-        img: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=400&q=80",
+        category: 'coffee',
+        name: "Americano",
+        desc: "Espresso chiết xuất chuẩn áp lực pha cùng nước nóng hoặc đá.",
+        price: 38000,
+        img: "https://images.unsplash.com/photo-1551030173-122aabc4489c?w=400&q=80",
         options: createDefaultFoodOptions()
     },
     {
         id: 5,
-        category: 'canh',
-        name: "Canh Chua Cá Lóc",
-        desc: "Nước dùng chua thanh với thơm, cà chua, đậu bắp, giá đỗ và cá lóc tươi.",
+        category: 'banhmi',
+        name: "Bánh Mì Thập Cẩm Genie",
+        desc: "Vỏ giòn rụm với pate gan, chả lụa, thịt nguội, đồ chua, rau ngò và nước sốt nhà làm.",
         price: 35000,
-        img: "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=400&q=80",
-        options: [
-            {
-                id: 'spice',
-                name: 'Độ cay',
-                type: 'single',
-                required: true,
-                choices: [
-                    { name: 'Không cay', add: 0 },
-                    { name: 'Cay nhẹ', add: 0 },
-                    { name: 'Cay nhiều', add: 0 }
-                ]
-            }
-        ]
+        img: "https://images.unsplash.com/photo-1600454309261-3dc9b7597637?w=400&q=80",
+        options: createBanhMiOptions()
     },
     {
         id: 6,
-        category: 'nuoc',
-        name: "Trà Đào Cam Sả",
-        desc: "Trà đen ủ mới kết hợp đào miếng giòn ngọt và hương sả tươi.",
-        price: 30000,
-        img: "https://images.unsplash.com/photo-1556679343-c7306c1976bc?w=400&q=80",
-        options: [
-            {
-                id: 'size',
-                name: 'Kích cỡ',
-                type: 'single',
-                required: true,
-                choices: [
-                    { name: 'Size M', add: 0 },
-                    { name: 'Size L', add: 8000 }
-                ]
-            },
-            {
-                id: 'topping',
-                name: 'Topping',
-                type: 'multiple',
-                required: false,
-                choices: [
-                    { name: 'Thêm đào miếng', add: 10000 },
-                    { name: 'Trân châu trắng', add: 7000 }
-                ]
-            }
-        ]
+        category: 'banhmi',
+        name: "Bánh Mì Xíu Mại Trứng Ốp La",
+        desc: "Xíu mại sốt cà đậm đà kèm trứng lòng đào, dưa leo và hành ngò.",
+        price: 38000,
+        img: "https://images.unsplash.com/photo-1509722747041-616f39b57569?w=400&q=80",
+        options: createBanhMiOptions()
     },
     {
         id: 7,
-        category: 'nuoc',
-        name: "Nước Sâm Mía Lau",
-        desc: "Nấu thủ công tại quán, thanh mát, ít ngọt.",
-        price: 15000,
-        img: "https://images.unsplash.com/photo-1541696432-82c6da8ce7bf?w=400&q=80",
-        options: [
-            {
-                id: 'ice',
-                name: 'Lượng đá',
-                type: 'single',
-                required: true,
-                choices: [
-                    { name: 'Đá chung', add: 0 },
-                    { name: 'Ít đá', add: 0 },
-                    { name: 'Đá riêng', add: 0 }
-                ]
-            }
-        ]
+        category: 'banhmi',
+        name: "Bánh Mì Gà Xé Bơ Tỏi",
+        desc: "Thịt gà xé tơi thấm sốt bơ tỏi thơm lừng, giòn ngon.",
+        price: 36000,
+        img: "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=400&q=80",
+        options: createBanhMiOptions()
+    },
+    {
+        id: 8,
+        category: 'craftbeer',
+        name: "West Coast IPA",
+        desc: "Bia thủ công hương cam bưởi và thông rõ nét, vị đắng cân bằng, hậu khô sạch.",
+        price: 68000,
+        img: "https://images.unsplash.com/photo-1535958636474-b021ee887b13?w=400&q=80",
+        options: createCraftBeerOptions()
+    },
+    {
+        id: 9,
+        category: 'craftbeer',
+        name: "Hazy Pale Ale",
+        desc: "Bia thủ công mượt mà, thơm trái cây nhiệt đới, độ đắng êm.",
+        price: 65000,
+        img: "https://images.unsplash.com/photo-1608270586620-248524c67de9?w=400&q=80",
+        options: createCraftBeerOptions()
+    },
+    {
+        id: 10,
+        category: 'craftbeer',
+        name: "Jasmine Wheat Beer",
+        desc: "Bia lúa mì ủ hoa lài thanh mát, nhẹ nhàng, dễ thưởng thức.",
+        price: 62000,
+        img: "https://images.unsplash.com/photo-1566633806327-68e152aaf26d?w=400&q=80",
+        options: createCraftBeerOptions()
     }
 ];
 
