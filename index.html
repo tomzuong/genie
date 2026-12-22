@@ -217,6 +217,7 @@
                                     <option value="Đơn mới">Đơn mới</option>
                                     <option value="Đang thực hiện">Đang thực hiện</option>
                                     <option value="Hoàn thành">Hoàn thành</option>
+                                    <option value="Đã hủy">Đã hủy</option>
                                 </select>
                             </div>
                         </div>
@@ -615,14 +616,14 @@
         <span id="toast-text">Đã thêm món vào giỏ hàng</span>
     </div>
 
-    <!-- Thông báo nổi khi có đơn mới ở trang Admin -->
+    <!-- Thông báo nổi khi có đơn mới hoặc khách hủy đơn ở trang Admin -->
     <div id="admin-new-order-toast" class="fixed top-20 right-4 z-50 hidden bg-green-600 text-white px-5 py-4 rounded-2xl shadow-2xl flex items-start gap-3 max-w-sm border-2 border-white">
         <div class="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center flex-shrink-0 text-lg animate-bounce">
-            <i class="fa-solid fa-bell"></i>
+            <i id="admin-toast-icon" class="fa-solid fa-bell"></i>
         </div>
         <div class="flex-1">
-            <p class="font-bold text-sm">Có đơn hàng mới!</p>
-            <p id="admin-toast-detail" class="text-xs text-green-50 mt-0.5"></p>
+            <p id="admin-toast-title" class="font-bold text-sm">Có đơn hàng mới!</p>
+            <p id="admin-toast-detail" class="text-xs text-white/90 mt-0.5"></p>
         </div>
         <button onclick="dismissAdminToast()" class="text-white/80 hover:text-white">
             <i class="fa-solid fa-xmark"></i>

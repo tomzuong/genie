@@ -220,12 +220,14 @@ const defaultMenuItems = [
     }
 ];
 
-const orderStatuses = ["Đơn mới", "Đang thực hiện", "Hoàn thành"];
+const orderStatuses = ["Đơn mới", "Đang thực hiện", "Hoàn thành", "Đã hủy"];
 const PREP_COUNTDOWN_MS = 15 * 60 * 1000; // 15 phút
+const CANCEL_WINDOW_MS = 2 * 60 * 1000; // 2 phút kể từ khi đặt đơn
 
 function normalizeOrderStatus(status) {
     if (orderStatuses.includes(status)) return status;
     if (status === "Đang chuẩn bị" || status === "Đang giao") return "Đang thực hiện";
+    if (status === "Hủy" || status === "Hủy đơn") return "Đã hủy";
     return "Đơn mới";
 }
 
@@ -233,6 +235,7 @@ function getStatusButtonClass(status, isActive) {
     if (!isActive) return "bg-white text-gray-600 border-gray-200 hover:bg-gray-50";
     if (status === "Đơn mới") return "bg-orange-500 text-white border-orange-500 shadow-sm";
     if (status === "Đang thực hiện") return "bg-amber-500 text-white border-amber-500 shadow-sm";
+    if (status === "Đã hủy") return "bg-red-600 text-white border-red-600 shadow-sm";
     return "bg-green-600 text-white border-green-600 shadow-sm";
 }
 
@@ -272,6 +275,7 @@ let fulfillmentMode = 'delivery';
 
 let ordersInitialized = false;
 let knownOrderIds = new Set();
+let knownOrderStatuses = {};
 let adminToastTimer = null;
 let countdownTimerId = null;
 
@@ -556,6 +560,69 @@ function updateOrderCountdowns() {
             el.classList.add('text-red-600');
         }
     });
+
+    // Cập nhật bộ đếm thời gian hủy đơn (2 phút) trên đơn của khách
+    document.querySelectorAll('[data-cancel-end]').forEach(el => {
+        const endTs = Number(el.getAttribute('data-cancel-end') || 0);
+        const orderId = el.getAttribute('data-cancel-order-id');
+        if (!endTs) return;
+        const remaining = endTs - Date.now();
+        if (remaining <= 0) {
+            const wrap = document.getElementById(`cancel-wrap-${orderId}`);
+            if (wrap) wrap.remove();
+        } else {
+            const totalSec = Math.ceil(remaining / 1000);
+            const min = String(Math.floor(totalSec / 60)).padStart(2, '0');
+            const sec = String(totalSec % 60).padStart(2, '0');
+            el.innerText = `${min}:${sec}`;
+        }
+    });
+}
+
+function canCustomerCancelOrder(order) {
+    if (!order) return false;
+    const status = normalizeOrderStatus(order.status);
+    if (status === 'Hoàn thành' || status === 'Đã hủy') return false;
+    const createdTs = Number(order.createdAtTs || 0);
+    if (!createdTs) return false;
+    return (Date.now() - createdTs) < CANCEL_WINDOW_MS;
+}
+
+function cancelCustomerOrder(orderId) {
+    const live = orders.find(o => o.id === orderId);
+    const saved = myOrders.find(o => o.id === orderId);
+    const order = live || saved;
+    if (!order) return;
+
+    if (!canCustomerCancelOrder(order)) {
+        alert('Đơn hàng đã quá 2 phút hoặc đã hoàn thành nên không thể hủy.');
+        renderMyOrdersModal();
+        return;
+    }
+
+    if (!confirm(`Bạn có chắc muốn hủy đơn #${orderId}?`)) return;
+
+    const updates = {
+        status: 'Đã hủy',
+        cancelledAtTs: Date.now(),
+        cancelledBy: 'customer'
+    };
+
+    if (serverConnected && db) {
+        db.ref(`store/orders/${orderId}`).update(updates);
+    } else {
+        const oIdx = orders.findIndex(o => o.id === orderId);
+        if (oIdx !== -1) {
+            orders[oIdx] = { ...orders[oIdx], ...updates };
+            localStorage.setItem('store_orders', JSON.stringify(orders));
+            if (isAdminAuthenticated) renderAdminOrders();
+        }
+    }
+
+    myOrders = myOrders.map(o => o.id === orderId ? { ...o, ...updates } : o);
+    saveMyOrders();
+    renderMyOrdersModal();
+    showToast(`Đã hủy đơn #${orderId}`);
 }
 
 function startCountdownTicker() {
@@ -577,6 +644,7 @@ function getOrderStatusBadgeClass(status) {
     const s = normalizeOrderStatus(status);
     if (s === 'Hoàn thành') return 'bg-green-100 text-green-700 border-green-200';
     if (s === 'Đang thực hiện') return 'bg-amber-100 text-amber-700 border-amber-200';
+    if (s === 'Đã hủy') return 'bg-red-100 text-red-700 border-red-200';
     return 'bg-orange-100 text-orange-700 border-orange-200';
 }
 
@@ -642,6 +710,14 @@ function renderMyOrdersModal() {
                         <span>${formatVND(order.total)}</span>
                     </div>
                 </div>
+                ${canCustomerCancelOrder(order) ? `
+                    <div id="cancel-wrap-${escapeAttr(order.id)}" class="flex items-center justify-between gap-2 pt-1">
+                        <span class="text-[11px] text-gray-500">Có thể hủy trong: <strong data-cancel-end="${Number(order.createdAtTs) + CANCEL_WINDOW_MS}" data-cancel-order-id="${escapeAttr(order.id)}" class="font-mono text-red-600">--:--</strong></span>
+                        <button type="button" onclick="cancelCustomerOrder('${escapeAttr(order.id)}')" class="text-xs font-semibold text-red-600 border border-red-200 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition">
+                            <i class="fa-solid fa-ban mr-1"></i> Hủy đơn
+                        </button>
+                    </div>
+                ` : ''}
             </div>
         `;
     }).join('');
@@ -812,11 +888,23 @@ function subscribeServerData() {
 
         if (ordersInitialized && window.location.hash === '#admin' && isAdminAuthenticated) {
             const newlyArrived = list.filter(o => !knownOrderIds.has(o.id));
-            if (newlyArrived.length > 0) showAdminNewOrderAlert(newlyArrived);
+            const newlyCancelled = list.filter(o =>
+                knownOrderIds.has(o.id) &&
+                knownOrderStatuses[o.id] !== 'Đã hủy' &&
+                o.status === 'Đã hủy' &&
+                o.cancelledBy === 'customer'
+            );
+            if (newlyCancelled.length > 0) {
+                showAdminOrderCancelledAlert(newlyCancelled);
+            } else if (newlyArrived.length > 0) {
+                showAdminNewOrderAlert(newlyArrived);
+            }
         }
 
         orders = list;
         knownOrderIds = new Set(list.map(o => o.id));
+        knownOrderStatuses = {};
+        list.forEach(o => { knownOrderStatuses[o.id] = o.status; });
         ordersInitialized = true;
         if (isAdminAuthenticated) renderAdminOrders();
 
@@ -846,47 +934,94 @@ function refreshAllViews() {
     if (isAdminAuthenticated) refreshAdminViews();
 }
 
-// ==================== THÔNG BÁO ĐƠN MỚI (ADMIN) ====================
-function playNewOrderSound() {
+// ==================== THÔNG BÁO ĐƠN MỚI & HỦY ĐƠN (ADMIN) ====================
+function playToneSequence(notes, volume = 0.85, wave = 'triangle') {
     try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
         const ctx = new AudioCtx();
         const now = ctx.currentTime;
-        const osc1 = ctx.createOscillator();
-        const gain1 = ctx.createGain();
-        osc1.type = 'sine';
-        osc1.frequency.setValueAtTime(880, now);
-        gain1.gain.setValueAtTime(0.25, now);
-        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-        osc1.connect(gain1); gain1.connect(ctx.destination);
-        osc1.start(now); osc1.stop(now + 0.35);
-
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
-        osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(1174.66, now + 0.15);
-        gain2.gain.setValueAtTime(0.25, now + 0.15);
-        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-        osc2.connect(gain2); gain2.connect(ctx.destination);
-        osc2.start(now + 0.15); osc2.stop(now + 0.6);
+        notes.forEach(({ freq, start, dur }) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = wave;
+            osc.frequency.setValueAtTime(freq, now + start);
+            gain.gain.setValueAtTime(volume, now + start);
+            gain.gain.setValueAtTime(volume, now + start + Math.max(0.05, dur - 0.12));
+            gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + start);
+            osc.stop(now + start + dur);
+        });
     } catch (e) {}
+}
+
+// Âm báo đơn mới: TO & DÀI (~2.8 giây)
+function playNewOrderSound() {
+    playToneSequence([
+        { freq: 880, start: 0.0, dur: 0.35 },
+        { freq: 1174.66, start: 0.25, dur: 0.45 },
+        { freq: 1318.5, start: 0.55, dur: 0.5 },
+        { freq: 880, start: 1.2, dur: 0.35 },
+        { freq: 1174.66, start: 1.45, dur: 0.45 },
+        { freq: 1318.5, start: 1.75, dur: 0.9 }
+    ], 0.9, 'triangle');
+}
+
+// Âm báo khách hủy đơn: TO, DÀI, tần số trầm cảnh báo (~2.8 giây)
+function playCancelOrderSound() {
+    playToneSequence([
+        { freq: 523.25, start: 0.0, dur: 0.4 },
+        { freq: 392.0, start: 0.35, dur: 0.45 },
+        { freq: 523.25, start: 0.95, dur: 0.4 },
+        { freq: 392.0, start: 1.3, dur: 0.45 },
+        { freq: 329.63, start: 1.85, dur: 0.9 }
+    ], 0.95, 'sawtooth');
 }
 
 function showAdminNewOrderAlert(newOrders) {
     const latest = newOrders[0];
     const toast = document.getElementById('admin-new-order-toast');
+    const title = document.getElementById('admin-toast-title');
+    const icon = document.getElementById('admin-toast-icon');
     const detail = document.getElementById('admin-toast-detail');
     if (toast && detail) {
+        toast.classList.remove('bg-red-600');
+        toast.classList.add('bg-green-600');
+        if (title) title.innerText = 'Có đơn hàng mới!';
+        if (icon) icon.className = 'fa-solid fa-bell';
         detail.innerText = newOrders.length === 1
             ? `Đơn #${latest.id} - ${latest.customerName} (${formatVND(latest.total)})`
             : `Vừa nhận thêm ${newOrders.length} đơn hàng mới!`;
         toast.classList.remove('hidden');
         clearTimeout(adminToastTimer);
-        adminToastTimer = setTimeout(dismissAdminToast, 8000);
+        adminToastTimer = setTimeout(dismissAdminToast, 10000);
     }
     document.title = `(${newOrders.length}) ĐƠN MỚI! - Quản trị quán`;
     playNewOrderSound();
+}
+
+function showAdminOrderCancelledAlert(cancelledOrders) {
+    const latest = cancelledOrders[0];
+    const toast = document.getElementById('admin-new-order-toast');
+    const title = document.getElementById('admin-toast-title');
+    const icon = document.getElementById('admin-toast-icon');
+    const detail = document.getElementById('admin-toast-detail');
+    if (toast && detail) {
+        toast.classList.remove('bg-green-600');
+        toast.classList.add('bg-red-600');
+        if (title) title.innerText = 'Khách vừa hủy đơn!';
+        if (icon) icon.className = 'fa-solid fa-triangle-exclamation';
+        detail.innerText = cancelledOrders.length === 1
+            ? `Đơn #${latest.id} - ${latest.customerName} đã hủy đơn`
+            : `Có ${cancelledOrders.length} đơn vừa bị khách hủy!`;
+        toast.classList.remove('hidden');
+        clearTimeout(adminToastTimer);
+        adminToastTimer = setTimeout(dismissAdminToast, 12000);
+    }
+    document.title = `(${cancelledOrders.length}) HỦY ĐƠN! - Quản trị quán`;
+    playCancelOrderSound();
 }
 
 function dismissAdminToast() {
