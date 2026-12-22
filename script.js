@@ -40,6 +40,7 @@ const defaultStoreInfo = {
     phone: "0901 234 567",
     deliveryFee: 15000,
     feePerKm: 5000,
+    autoAcceptOrders: false,
     coverImg: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=1000&q=80"
 };
 
@@ -241,6 +242,10 @@ let ordersInitialized = false;
 let knownOrderIds = new Set();
 let adminToastTimer = null;
 let countdownTimerId = null;
+
+// Bộ lọc đơn hàng Admin
+let adminOrderTimeFilter = 'all';
+let adminOrderStatusFilter = 'all';
 
 const formatVND = (num) => Number(num || 0).toLocaleString('vi-VN') + 'đ';
 const roundToNearestThousand = (amount) => Math.round(Number(amount || 0) / 1000) * 1000;
@@ -589,9 +594,13 @@ function renderMyOrdersModal() {
                 </div>
                 <div class="bg-gray-50 rounded-lg p-2.5 space-y-1 text-xs">
                     ${(order.items || []).map(i => `
-                        <div class="flex justify-between gap-2">
-                            <span><strong>${i.qty}x</strong> ${escapeAttr(i.name)}${formatCartItemOptions(i) ? ` (${escapeAttr(formatCartItemOptions(i))})` : ''}</span>
-                            <span class="font-semibold">${formatVND(i.unitPrice * i.qty)}</span>
+                        <div class="flex justify-between items-start gap-2 py-1 border-b border-gray-200/70 last:border-b-0">
+                            <div class="space-y-0.5 min-w-0">
+                                <p class="font-medium text-gray-900"><strong>${i.qty}x</strong> ${escapeAttr(i.name)}</p>
+                                ${formatCartItemOptions(i) ? `<p class="text-[11px] text-gray-500 pl-3 whitespace-pre-line">• ${escapeAttr(formatCartItemOptions(i)).replace(/,\s*/g, '\n• ')}</p>` : ''}
+                                ${i.note ? `<p class="text-[11px] text-orange-600 italic pl-3">Ghi chú: ${escapeAttr(i.note)}</p>` : ''}
+                            </div>
+                            <span class="font-semibold whitespace-nowrap">${formatVND(i.unitPrice * i.qty)}</span>
                         </div>
                     `).join('')}
                     <div class="flex justify-between font-bold text-orange-600 pt-1.5 border-t">
@@ -726,6 +735,7 @@ function subscribeServerData() {
             storeInfo = { ...defaultStoreInfo, ...snap.val() };
             renderStoreInfo();
             setFulfillmentMode(fulfillmentMode);
+            syncAutoAcceptToggleUI();
             if (window.location.hash === '#admin' && isAdminAuthenticated) fillStoreForm();
         }
     });
@@ -784,6 +794,7 @@ function subscribeServerData() {
 }
 
 function refreshAdminViews() {
+    syncAutoAcceptToggleUI();
     renderAdminOrders();
     renderAdminCategories();
     populateMenuCategorySelect();
@@ -1144,9 +1155,9 @@ function updateCartUI() {
     checkoutBtn.disabled = false;
     container.innerHTML = cart.map(item => `
         <div class="flex justify-between gap-3 border-b pb-3">
-            <div class="flex-1">
+            <div class="flex-1 space-y-0.5">
                 <p class="font-bold text-sm">${escapeAttr(item.name)}</p>
-                ${formatCartItemOptions(item) ? `<p class="text-xs text-gray-500">${escapeAttr(formatCartItemOptions(item))}</p>` : ''}
+                ${formatCartItemOptions(item) ? `<p class="text-xs text-gray-500 whitespace-pre-line leading-relaxed">• ${escapeAttr(formatCartItemOptions(item)).replace(/,\s*/g, '\n• ')}</p>` : ''}
                 ${item.note ? `<p class="text-xs text-orange-600 italic">Ghi chú: ${escapeAttr(item.note)}</p>` : ''}
                 <p class="text-sm font-semibold text-orange-600 mt-1">${formatVND(item.unitPrice * item.qty)}</p>
             </div>
@@ -1196,8 +1207,8 @@ function placeOrder() {
         subtotal,
         deliveryFee: fee,
         total,
-        status: "Đơn mới",
-        inProgressAtTs: null
+        status: storeInfo.autoAcceptOrders ? "Đang thực hiện" : "Đơn mới",
+        inProgressAtTs: storeInfo.autoAcceptOrders ? nowTs : null
     };
 
     knownOrderIds.add(newOrder.id);
@@ -1246,18 +1257,90 @@ function switchAdminTab(tab) {
     });
 }
 
+function syncAutoAcceptToggleUI() {
+    const toggle = document.getElementById('auto-accept-toggle');
+    if (toggle) toggle.checked = Boolean(storeInfo.autoAcceptOrders);
+}
+
+function toggleAutoAcceptOrders(enabled) {
+    storeInfo.autoAcceptOrders = Boolean(enabled);
+    if (serverConnected && db) {
+        db.ref('store/info/autoAcceptOrders').set(storeInfo.autoAcceptOrders);
+    } else {
+        localStorage.setItem('store_info', JSON.stringify(storeInfo));
+    }
+    showToast(storeInfo.autoAcceptOrders
+        ? 'Đã bật: Đơn mới sẽ tự động chuyển sang Đang thực hiện'
+        : 'Đã tắt: Đơn mới sẽ giữ ở trạng thái Đơn mới');
+}
+
+function setOrderTimeFilter(filter) {
+    adminOrderTimeFilter = filter;
+    document.querySelectorAll('.order-time-filter-btn').forEach(btn => {
+        const active = btn.getAttribute('data-time-filter') === filter;
+        btn.classList.toggle('bg-gray-900', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('border-gray-900', active);
+        btn.classList.toggle('bg-white', !active);
+        btn.classList.toggle('text-gray-600', !active);
+        btn.classList.toggle('border-gray-200', !active);
+    });
+    renderAdminOrders();
+}
+
+function setOrderStatusFilter(status) {
+    adminOrderStatusFilter = status || 'all';
+    renderAdminOrders();
+}
+
+function isOrderInTimeFilter(order, filter) {
+    if (filter === 'all') return true;
+    const ts = Number(order.createdAtTs || 0);
+    if (!ts) return false;
+    const now = new Date();
+    const orderDate = new Date(ts);
+
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (filter === 'today') {
+        return orderDate.getTime() >= startOfToday;
+    }
+    if (filter === 'week') {
+        const day = now.getDay(); // 0 = Chủ nhật
+        const diffToMonday = day === 0 ? 6 : day - 1;
+        const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday).getTime();
+        return orderDate.getTime() >= startOfWeek;
+    }
+    if (filter === 'month') {
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+        return orderDate.getTime() >= startOfMonth;
+    }
+    return true;
+}
+
 function renderAdminOrders() {
     const countEl = document.getElementById('admin-order-count');
     const container = document.getElementById('admin-orders-list');
+    const summaryEl = document.getElementById('admin-filter-summary');
+    const revenueEl = document.getElementById('admin-filter-revenue');
     if (!countEl || !container) return;
     countEl.innerText = orders.length;
 
-    if (orders.length === 0) {
-        container.innerHTML = `<div class="bg-white rounded-2xl p-10 text-center text-gray-400 border">Chưa có đơn hàng nào.</div>`;
+    const filtered = orders.filter(order => {
+        const matchTime = isOrderInTimeFilter(order, adminOrderTimeFilter);
+        const matchStatus = adminOrderStatusFilter === 'all' || order.status === adminOrderStatusFilter;
+        return matchTime && matchStatus;
+    });
+
+    const filteredRevenue = filtered.reduce((sum, o) => sum + Number(o.total || 0), 0);
+    if (summaryEl) summaryEl.innerText = `Hiển thị ${filtered.length} / ${orders.length} đơn hàng`;
+    if (revenueEl) revenueEl.innerText = `Tổng tiền: ${formatVND(filteredRevenue)}`;
+
+    if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-2xl p-10 text-center text-gray-400 border">Không có đơn hàng nào khớp bộ lọc.</div>`;
         return;
     }
 
-    container.innerHTML = orders.map(order => `
+    container.innerHTML = filtered.map(order => `
         <div class="bg-white rounded-2xl p-5 shadow-sm border space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b">
                 <div>
@@ -1280,11 +1363,15 @@ function renderAdminOrders() {
                     <p><i class="fa-solid fa-phone text-gray-400 w-5"></i> ${escapeAttr(order.customerPhone)}</p>
                     <p><i class="fa-solid ${order.fulfillmentMode === 'pickup' ? 'fa-store' : 'fa-location-dot'} text-gray-400 w-5"></i> ${escapeAttr(order.customerAddress)}${order.distanceKm ? ` (${order.distanceKm} km)` : ''}</p>
                 </div>
-                <div class="bg-gray-50 rounded-xl p-3 space-y-1.5">
+                <div class="bg-gray-50 rounded-xl p-3 space-y-2">
                     ${(order.items || []).map(i => `
-                        <div class="flex justify-between text-xs">
-                            <span><strong>${i.qty}x</strong> ${escapeAttr(i.name)}${formatCartItemOptions(i) ? ` (${escapeAttr(formatCartItemOptions(i))})` : ''}${i.note ? ` - <em>${escapeAttr(i.note)}</em>` : ''}</span>
-                            <span class="font-semibold">${formatVND(i.unitPrice * i.qty)}</span>
+                        <div class="flex justify-between items-start gap-2 text-xs pb-1.5 border-b border-gray-200/70 last:border-b-0 last:pb-0">
+                            <div class="space-y-0.5 min-w-0">
+                                <p class="font-medium text-gray-900"><strong>${i.qty}x</strong> ${escapeAttr(i.name)}</p>
+                                ${formatCartItemOptions(i) ? `<p class="text-[11px] text-gray-500 pl-3 whitespace-pre-line leading-relaxed">• ${escapeAttr(formatCartItemOptions(i)).replace(/,\s*/g, '\n• ')}</p>` : ''}
+                                ${i.note ? `<p class="text-[11px] text-orange-600 italic pl-3">Ghi chú: ${escapeAttr(i.note)}</p>` : ''}
+                            </div>
+                            <span class="font-semibold whitespace-nowrap">${formatVND(i.unitPrice * i.qty)}</span>
                         </div>
                     `).join('')}
                     <div class="flex justify-between text-sm font-bold pt-2 border-t text-orange-600">
@@ -1591,6 +1678,7 @@ function saveStoreInfo(e) {
         phone: document.getElementById('store-input-phone').value.trim(),
         deliveryFee: Number(document.getElementById('store-input-fee').value),
         feePerKm: Number(document.getElementById('store-input-fee-per-km').value),
+        autoAcceptOrders: Boolean(storeInfo.autoAcceptOrders),
         coverImg: document.getElementById('store-input-cover').value.trim()
     };
     if (serverConnected) {
