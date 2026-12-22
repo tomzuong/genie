@@ -16,17 +16,27 @@
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
 }
 
-/* Tùy chỉnh thanh cuộn cho giỏ hàng */
-#cart-items::-webkit-scrollbar {
+/* Vùng kéo thả hình ảnh trong Admin */
+.dropzone-area.drag-over {
+    border-color: #f97316 !important;
+    background-color: #fff7ed !important;
+}
+
+/* Tùy chỉnh thanh cuộn cho giỏ hàng & lịch sử đơn */
+#cart-items::-webkit-scrollbar,
+#my-orders-list::-webkit-scrollbar {
     width: 5px;
 }
-#cart-items::-webkit-scrollbar-track {
+#cart-items::-webkit-scrollbar-track,
+#my-orders-list::-webkit-scrollbar-track {
     background: #f1f1f1;
 }
-#cart-items::-webkit-scrollbar-thumb {
+#cart-items::-webkit-scrollbar-thumb,
+#my-orders-list::-webkit-scrollbar-thumb {
     background: #ccc;
     border-radius: 10px;
 }
-#cart-items::-webkit-scrollbar-thumb:hover {
+#cart-items::-webkit-scrollbar-thumb:hover,
+#my-orders-list::-webkit-scrollbar-thumb:hover {
     background: #f97316;
 }

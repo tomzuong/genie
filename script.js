@@ -1,13 +1,14 @@
 // ==================== CẤU HÌNH SERVER (FIREBASE REALTIME DB) ====================
 const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyDzijfazZSHTbP64qyns7uH1L5F9ODZHU8",
-    authDomain: "genie-70174.firebaseapp.com",
-    databaseURL: "https://genie-70174-default-rtdb.asia-southeast1.firebasedatabase.app",
-    projectId: "genie-70174",
-    storageBucket: "genie-70174.firebasestorage.app",
-    messagingSenderId: "437199945585",
-    appId: "1:437199945585:web:b55a35c6b2a5776e1d40d0",
-    measurementId: "G-0H01014JVJ"
+    apiKey: "AIzaSyBEs_Xv4ZDoKibi7CeoXLN13epG6Yp1Ap4",
+    authDomain: "genie-d883e.firebaseapp.com",
+    // TODO: Dán đường dẫn Realtime Database của bạn vào dòng dưới (VD: https://genie-d883e-default-rtdb.asia-southeast1.firebasedatabase.app)
+    databaseURL: "",
+    projectId: "genie-d883e",
+    storageBucket: "genie-d883e.firebasestorage.app",
+    messagingSenderId: "454703841986",
+    appId: "1:454703841986:web:a17e064eae1d131f9a315b",
+    measurementId: "G-NRTNVJ11WL"
 };
 
 let db = null;
@@ -19,7 +20,7 @@ function initServerSync() {
         !FIREBASE_CONFIG.databaseURL ||
         FIREBASE_CONFIG.databaseURL.includes('YOUR_PROJECT')
     ) {
-        console.warn('Chưa cấu hình FIREBASE_CONFIG. Đang dùng tạm bộ nhớ cục bộ.');
+        console.warn('Chưa cấu hình FIREBASE_CONFIG.databaseURL. Đang dùng tạm bộ nhớ cục bộ.');
         return false;
     }
     if (!firebase.apps.length) {
@@ -38,6 +39,7 @@ const defaultStoreInfo = {
     hours: "07:00 - 21:30",
     phone: "0901 234 567",
     deliveryFee: 15000,
+    feePerKm: 5000,
     coverImg: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=1000&q=80"
 };
 
@@ -186,6 +188,7 @@ const defaultMenuItems = [
 ];
 
 const orderStatuses = ["Đơn mới", "Đang thực hiện", "Hoàn thành"];
+const PREP_COUNTDOWN_MS = 15 * 60 * 1000; // 15 phút
 
 function normalizeOrderStatus(status) {
     if (orderStatuses.includes(status)) return status;
@@ -213,6 +216,15 @@ let menuItems = defaultMenuItems.map(normalizeMenuItem);
 let orders = [];
 let cart = JSON.parse(localStorage.getItem('single_store_cart')) || [];
 
+// Lịch sử đơn lưu trên máy khách
+const MY_ORDERS_STORAGE_KEY = 'single_store_my_orders';
+let myOrders = JSON.parse(localStorage.getItem(MY_ORDERS_STORAGE_KEY)) || [];
+
+// Tính khoảng cách & phí ship
+let computedDistanceKm = null;
+let computedShippingFee = null;
+const geocodeCache = {};
+
 // Bảo mật Admin
 const DEFAULT_ADMIN_PASS_HASH = "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9"; // sha256('admin123')
 let adminPasswordHash = localStorage.getItem('admin_pass_hash') || DEFAULT_ADMIN_PASS_HASH;
@@ -228,8 +240,10 @@ let fulfillmentMode = 'delivery';
 let ordersInitialized = false;
 let knownOrderIds = new Set();
 let adminToastTimer = null;
+let countdownTimerId = null;
 
 const formatVND = (num) => Number(num || 0).toLocaleString('vi-VN') + 'đ';
+const roundToNearestThousand = (amount) => Math.round(Number(amount || 0) / 1000) * 1000;
 
 function escapeAttr(val) {
     return String(val ?? '')
@@ -252,7 +266,198 @@ function getCategoryName(catId) {
 }
 
 function getActiveDeliveryFee() {
-    return fulfillmentMode === 'pickup' ? 0 : Number(storeInfo.deliveryFee || 0);
+    if (fulfillmentMode === 'pickup') return 0;
+    if (computedShippingFee !== null) return computedShippingFee;
+    return roundToNearestThousand(storeInfo.deliveryFee || 0);
+}
+
+// ==================== TÍNH KHOẢNG CÁCH & PHÍ SHIP (LÀM TRÒN HÀNG NGHÌN) ====================
+function haversineDistanceKm(lat1, lon1, lat2, lon2) {
+    const toRad = (deg) => deg * (Math.PI / 180);
+    const R = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+}
+
+async function geocodeAddress(address) {
+    const key = address.trim().toLowerCase();
+    if (geocodeCache[key]) return geocodeCache[key];
+
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(address + ', Vietnam')}`;
+    const res = await fetch(url, { headers: { 'Accept-Language': 'vi' } });
+    if (!res.ok) throw new Error('Không thể tra cứu địa chỉ.');
+    const data = await res.json();
+    if (!Array.isArray(data) || data.length === 0) return null;
+
+    const coords = { lat: Number(data[0].lat), lon: Number(data[0].lon) };
+    geocodeCache[key] = coords;
+    return coords;
+}
+
+async function calculateShippingByAddress() {
+    const addrInput = document.getElementById('customer-address');
+    const infoEl = document.getElementById('shipping-distance-info');
+    const btn = document.getElementById('calc-distance-btn');
+    const customerAddr = (addrInput?.value || '').trim();
+    const storeAddr = (storeInfo.address || '').trim();
+
+    if (!customerAddr) {
+        alert('Vui lòng nhập địa chỉ giao hàng trước khi tính phí.');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.innerText = 'Đang tính...';
+    infoEl.classList.remove('hidden');
+    infoEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1 text-orange-500"></i> Đang ước tính khoảng cách từ quán...`;
+
+    try {
+        const [storeCoords, customerCoords] = await Promise.all([
+            geocodeAddress(storeAddr),
+            geocodeAddress(customerAddr)
+        ]);
+
+        if (!storeCoords || !customerCoords) {
+            computedDistanceKm = null;
+            computedShippingFee = roundToNearestThousand(storeInfo.deliveryFee || 0);
+            infoEl.innerHTML = `<span class="text-amber-700">Không định vị được chính xác địa chỉ. Áp dụng phí giao cơ bản: <strong>${formatVND(computedShippingFee)}</strong>.</span>`;
+        } else {
+            const rawKm = haversineDistanceKm(storeCoords.lat, storeCoords.lon, customerCoords.lat, customerCoords.lon);
+            computedDistanceKm = Math.max(0.1, Number(rawKm.toFixed(1)));
+            const baseFee = Number(storeInfo.deliveryFee || 0);
+            const perKm = Number(storeInfo.feePerKm || 5000);
+            const rawTotal = baseFee + computedDistanceKm * perKm;
+            computedShippingFee = roundToNearestThousand(rawTotal);
+
+            infoEl.innerHTML = `Khoảng cách ước tính: <strong>${computedDistanceKm} km</strong> • Phí ship (làm tròn hàng ngàn): <strong class="text-orange-600">${formatVND(computedShippingFee)}</strong>`;
+        }
+    } catch (e) {
+        computedDistanceKm = null;
+        computedShippingFee = roundToNearestThousand(storeInfo.deliveryFee || 0);
+        infoEl.innerHTML = `<span class="text-amber-700">Lỗi kết nối bản đồ. Tạm áp dụng phí cơ bản: <strong>${formatVND(computedShippingFee)}</strong>.</span>`;
+    } finally {
+        btn.disabled = false;
+        btn.innerText = 'Tính phí';
+        updateCartUI();
+    }
+}
+
+// ==================== NÉN HÌNH ẢNH <= 300KB & KÉO THẢ (ADMIN) ====================
+function compressImageToLimit(file, maxBytes = 300 * 1024) {
+    return new Promise((resolve, reject) => {
+        if (!file || !file.type.startsWith('image/')) {
+            return reject(new Error('Vui lòng chọn tệp hình ảnh hợp lệ.'));
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh.'));
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Không thể tải hình ảnh.'));
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                let width = img.width;
+                let height = img.height;
+                const maxDim = 1280;
+                if (width > maxDim || height > maxDim) {
+                    const ratio = Math.min(maxDim / width, maxDim / height);
+                    width = Math.round(width * ratio);
+                    height = Math.round(height * ratio);
+                }
+
+                const ctx = canvas.getContext('2d');
+                let quality = 0.85;
+                let dataUrl = '';
+
+                const estimateBytes = (url) => {
+                    const base64Len = (url.split(',')[1] || '').length;
+                    return Math.ceil((base64Len * 3) / 4);
+                };
+
+                for (let attempt = 0; attempt < 12; attempt++) {
+                    canvas.width = width;
+                    canvas.height = height;
+                    ctx.clearRect(0, 0, width, height);
+                    ctx.drawImage(img, 0, 0, width, height);
+                    dataUrl = canvas.toDataURL('image/jpeg', quality);
+                    if (estimateBytes(dataUrl) <= maxBytes) break;
+
+                    if (quality > 0.35) {
+                        quality -= 0.1;
+                    } else {
+                        width = Math.max(240, Math.round(width * 0.8));
+                        height = Math.max(240, Math.round(height * 0.8));
+                    }
+                }
+                resolve({ dataUrl, sizeBytes: estimateBytes(dataUrl) });
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+function updateImagePreview(kind) {
+    const inputId = kind === 'cover' ? 'store-input-cover' : 'item-img';
+    const previewId = kind === 'cover' ? 'cover-img-preview' : 'item-img-preview';
+    const input = document.getElementById(inputId);
+    const preview = document.getElementById(previewId);
+    if (!input || !preview) return;
+
+    const val = input.value.trim();
+    if (val) {
+        preview.src = val;
+        preview.classList.remove('hidden');
+    } else {
+        preview.classList.add('hidden');
+    }
+}
+
+function bindImageDropzone(kind) {
+    const dropzone = document.getElementById(kind === 'cover' ? 'cover-dropzone' : 'item-dropzone');
+    const fileInput = document.getElementById(kind === 'cover' ? 'cover-img-file' : 'item-img-file');
+    const urlInput = document.getElementById(kind === 'cover' ? 'store-input-cover' : 'item-img');
+    const statusEl = document.getElementById(kind === 'cover' ? 'cover-img-status' : 'item-img-status');
+    if (!dropzone || !fileInput || !urlInput) return;
+
+    const handleFile = async (file) => {
+        if (!file) return;
+        statusEl.classList.remove('hidden');
+        statusEl.innerText = 'Đang nén ảnh xuống dưới 300KB...';
+        try {
+            const { dataUrl, sizeBytes } = await compressImageToLimit(file, 300 * 1024);
+            urlInput.value = dataUrl;
+            updateImagePreview(kind);
+            statusEl.innerText = `Đã nén xong: ${(sizeBytes / 1024).toFixed(1)} KB (gốc: ${(file.size / 1024).toFixed(1)} KB)`;
+        } catch (err) {
+            statusEl.innerText = err.message;
+        }
+    };
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+    ['dragenter', 'dragover'].forEach(evtName => {
+        dropzone.addEventListener(evtName, (e) => {
+            e.preventDefault();
+            dropzone.classList.add('drag-over');
+        });
+    });
+    ['dragleave', 'drop'].forEach(evtName => {
+        dropzone.addEventListener(evtName, (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('drag-over');
+        });
+    });
+    dropzone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        handleFile(file);
+    });
 }
 
 function setFulfillmentMode(mode) {
@@ -290,6 +495,129 @@ function showToast(message) {
     toast.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.add('hidden'), 2000);
+}
+
+// ==================== BỘ ĐẾM NGƯỢC 15 PHÚT & LỊCH SỬ ĐƠN KHÁCH ====================
+function formatCountdownText(remainingMs) {
+    if (remainingMs <= 0) return '00:00 (Đã hết 15 phút)';
+    const totalSec = Math.floor(remainingMs / 1000);
+    const min = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const sec = String(totalSec % 60).padStart(2, '0');
+    return `${min}:${sec}`;
+}
+
+function updateOrderCountdowns() {
+    document.querySelectorAll('[data-countdown-end]').forEach(el => {
+        const endTs = Number(el.getAttribute('data-countdown-end') || 0);
+        if (!endTs) return;
+        const remaining = endTs - Date.now();
+        el.innerText = formatCountdownText(remaining);
+        if (remaining <= 0) {
+            el.classList.remove('text-amber-700');
+            el.classList.add('text-red-600');
+        }
+    });
+}
+
+function startCountdownTicker() {
+    if (countdownTimerId) clearInterval(countdownTimerId);
+    countdownTimerId = setInterval(updateOrderCountdowns, 1000);
+}
+
+function saveMyOrders() {
+    localStorage.setItem(MY_ORDERS_STORAGE_KEY, JSON.stringify(myOrders));
+    updateMyOrdersBadge();
+}
+
+function updateMyOrdersBadge() {
+    const badge = document.getElementById('my-orders-badge');
+    if (badge) badge.innerText = myOrders.length;
+}
+
+function getOrderStatusBadgeClass(status) {
+    const s = normalizeOrderStatus(status);
+    if (s === 'Hoàn thành') return 'bg-green-100 text-green-700 border-green-200';
+    if (s === 'Đang thực hiện') return 'bg-amber-100 text-amber-700 border-amber-200';
+    return 'bg-orange-100 text-orange-700 border-orange-200';
+}
+
+function renderMyOrdersModal() {
+    const container = document.getElementById('my-orders-list');
+    if (!container) return;
+    updateMyOrdersBadge();
+
+    if (!myOrders.length) {
+        container.innerHTML = `<div class="text-center py-10 text-gray-400 text-sm">Bạn chưa có đơn hàng nào trên thiết bị này.</div>`;
+        return;
+    }
+
+    container.innerHTML = myOrders.map(saved => {
+        const live = orders.find(o => o.id === saved.id);
+        const order = live
+            ? { ...saved, ...live, status: normalizeOrderStatus(live.status) }
+            : { ...saved, status: normalizeOrderStatus(saved.status) };
+
+        let countdownHtml = '';
+        if (order.status === 'Đang thực hiện' && order.inProgressAtTs) {
+            const endTs = Number(order.inProgressAtTs) + PREP_COUNTDOWN_MS;
+            const remaining = endTs - Date.now();
+            countdownHtml = `
+                <div class="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center justify-between text-xs">
+                    <span class="text-amber-800 font-medium"><i class="fa-solid fa-stopwatch mr-1"></i> Thời gian dự kiến hoàn thành</span>
+                    <span data-countdown-end="${endTs}" class="font-bold font-mono ${remaining <= 0 ? 'text-red-600' : 'text-amber-700'}">
+                        ${formatCountdownText(remaining)}
+                    </span>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="bg-white rounded-xl p-4 border shadow-sm space-y-2.5">
+                <div class="flex items-center justify-between gap-2 border-b pb-2">
+                    <div>
+                        <span class="font-bold text-sm text-gray-900">#${escapeAttr(order.id)}</span>
+                        <span class="text-xs text-gray-400 ml-1.5">${escapeAttr(order.createdAt || '')}</span>
+                    </div>
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded-full border ${getOrderStatusBadgeClass(order.status)}">
+                        ${escapeAttr(order.status)}
+                    </span>
+                </div>
+                ${countdownHtml}
+                <div class="text-xs text-gray-600 space-y-0.5">
+                    <p><strong>${escapeAttr(order.customerName || '')}</strong> • ${escapeAttr(order.customerPhone || '')}</p>
+                    <p>${escapeAttr(order.customerAddress || '')}${order.distanceKm ? ` (${order.distanceKm} km)` : ''}</p>
+                </div>
+                <div class="bg-gray-50 rounded-lg p-2.5 space-y-1 text-xs">
+                    ${(order.items || []).map(i => `
+                        <div class="flex justify-between gap-2">
+                            <span><strong>${i.qty}x</strong> ${escapeAttr(i.name)}${formatCartItemOptions(i) ? ` (${escapeAttr(formatCartItemOptions(i))})` : ''}</span>
+                            <span class="font-semibold">${formatVND(i.unitPrice * i.qty)}</span>
+                        </div>
+                    `).join('')}
+                    <div class="flex justify-between font-bold text-orange-600 pt-1.5 border-t">
+                        <span>Tổng thanh toán</span>
+                        <span>${formatVND(order.total)}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function openMyOrdersModal() {
+    renderMyOrdersModal();
+    document.getElementById('my-orders-modal').classList.remove('hidden');
+}
+
+function closeMyOrdersModal() {
+    document.getElementById('my-orders-modal').classList.add('hidden');
+}
+
+function clearMyOrdersHistory() {
+    if (!confirm('Xóa lịch sử đơn hàng đã lưu trên máy này?')) return;
+    myOrders = [];
+    saveMyOrders();
+    renderMyOrdersModal();
 }
 
 // ==================== ĐĂNG NHẬP & ĐỔI MẬT KHẨU ADMIN ====================
@@ -366,7 +694,7 @@ function setPath(path, value) {
 
 function subscribeServerData() {
     if (!serverConnected || !db) {
-        storeInfo = JSON.parse(localStorage.getItem('store_info')) || defaultStoreInfo;
+        storeInfo = { ...defaultStoreInfo, ...(JSON.parse(localStorage.getItem('store_info')) || {}) };
         storeCategories = JSON.parse(localStorage.getItem('store_categories')) || defaultCategories;
         menuItems = (JSON.parse(localStorage.getItem('menu_items')) || defaultMenuItems).map(normalizeMenuItem);
         orders = (JSON.parse(localStorage.getItem('store_orders')) || []).map(o => ({ ...o, status: normalizeOrderStatus(o.status) }));
@@ -447,6 +775,11 @@ function subscribeServerData() {
         knownOrderIds = new Set(list.map(o => o.id));
         ordersInitialized = true;
         if (isAdminAuthenticated) renderAdminOrders();
+
+        const myModal = document.getElementById('my-orders-modal');
+        if (myModal && !myModal.classList.contains('hidden')) {
+            renderMyOrdersModal();
+        }
     });
 }
 
@@ -464,6 +797,7 @@ function refreshAllViews() {
     renderCategories();
     renderMenu();
     setFulfillmentMode(fulfillmentMode);
+    updateMyOrdersBadge();
     if (isAdminAuthenticated) refreshAdminViews();
 }
 
@@ -524,6 +858,7 @@ function handleRoute() {
 
     if (isAdmin) {
         closeCart();
+        closeMyOrdersModal();
         dismissAdminToast();
         document.title = `Quản trị quán - ${storeInfo.name}`;
         syncAdminGateUI();
@@ -534,6 +869,7 @@ function handleRoute() {
         renderCategories();
         renderMenu();
         setFulfillmentMode(fulfillmentMode);
+        updateMyOrdersBadge();
     }
 }
 
@@ -787,6 +1123,13 @@ function updateCartUI() {
         }
     }
 
+    const deliveryLabel = document.getElementById('cart-delivery-label');
+    if (deliveryLabel) {
+        deliveryLabel.innerText = fulfillmentMode === 'pickup'
+            ? 'Phí giao hàng'
+            : (computedDistanceKm ? `Phí giao hàng (${computedDistanceKm} km)` : 'Phí giao hàng');
+    }
+
     const container = document.getElementById('cart-items');
     const checkoutBtn = document.getElementById('checkout-btn');
     if (cart.length === 0) {
@@ -845,6 +1188,7 @@ function placeOrder() {
         createdAtTs: nowTs,
         createdAt: new Date(nowTs).toLocaleString('vi-VN'),
         fulfillmentMode,
+        distanceKm: fulfillmentMode === 'delivery' ? computedDistanceKm : null,
         customerName: name,
         customerPhone: phone,
         customerAddress: address,
@@ -852,7 +1196,8 @@ function placeOrder() {
         subtotal,
         deliveryFee: fee,
         total,
-        status: "Đơn mới"
+        status: "Đơn mới",
+        inProgressAtTs: null
     };
 
     knownOrderIds.add(newOrder.id);
@@ -864,13 +1209,18 @@ function placeOrder() {
         if (isAdminAuthenticated) renderAdminOrders();
     }
 
+    // Lưu lịch sử đơn trên máy khách
+    myOrders = [newOrder, ...myOrders.filter(o => o.id !== newOrder.id)].slice(0, 30);
+    saveMyOrders();
+
     document.getElementById('order-summary').innerHTML = `
         <p><span class="text-gray-500">Mã đơn:</span> <strong>#${newOrder.id}</strong></p>
         <p><span class="text-gray-500">Hình thức:</span> <strong>${fulfillmentMode === 'pickup' ? 'Lấy tại quán' : 'Giao tận nơi'}</strong></p>
         <p><span class="text-gray-500">Người nhận:</span> <strong>${escapeAttr(name)}</strong></p>
         <p><span class="text-gray-500">SĐT:</span> ${escapeAttr(phone)}</p>
-        <p><span class="text-gray-500">Địa chỉ:</span> ${escapeAttr(address)}</p>
+        <p><span class="text-gray-500">Địa chỉ:</span> ${escapeAttr(address)}${newOrder.distanceKm ? ` (${newOrder.distanceKm} km)` : ''}</p>
         <p class="pt-1 border-t"><span class="text-gray-500">Số lượng món:</span> ${itemCount} món</p>
+        <p><span class="text-gray-500">Phí ship:</span> ${fee === 0 ? 'Miễn phí' : formatVND(fee)}</p>
         <p><span class="text-gray-500">Tổng thanh toán:</span> <strong class="text-orange-600">${formatVND(total)}</strong></p>
     `;
 
@@ -928,7 +1278,7 @@ function renderAdminOrders() {
                 <div class="space-y-1">
                     <p><i class="fa-solid fa-user text-gray-400 w-5"></i> <strong>${escapeAttr(order.customerName)}</strong></p>
                     <p><i class="fa-solid fa-phone text-gray-400 w-5"></i> ${escapeAttr(order.customerPhone)}</p>
-                    <p><i class="fa-solid ${order.fulfillmentMode === 'pickup' ? 'fa-store' : 'fa-location-dot'} text-gray-400 w-5"></i> ${escapeAttr(order.customerAddress)}</p>
+                    <p><i class="fa-solid ${order.fulfillmentMode === 'pickup' ? 'fa-store' : 'fa-location-dot'} text-gray-400 w-5"></i> ${escapeAttr(order.customerAddress)}${order.distanceKm ? ` (${order.distanceKm} km)` : ''}</p>
                 </div>
                 <div class="bg-gray-50 rounded-xl p-3 space-y-1.5">
                     ${(order.items || []).map(i => `
@@ -949,14 +1299,23 @@ function renderAdminOrders() {
 
 function updateOrderStatus(orderId, status) {
     const normalized = normalizeOrderStatus(status);
+    const existing = orders.find(o => o.id === orderId);
+    const updates = { status: normalized };
+
+    if (normalized === 'Đang thực hiện') {
+        updates.inProgressAtTs = existing?.inProgressAtTs || Date.now();
+    }
+
     if (serverConnected && db) {
-        db.ref(`store/orders/${orderId}/status`).set(normalized);
+        db.ref(`store/orders/${orderId}`).update(updates);
     } else {
         const idx = orders.findIndex(o => o.id === orderId);
         if (idx !== -1) {
-            orders[idx].status = normalized;
+            orders[idx] = { ...orders[idx], ...updates };
             localStorage.setItem('store_orders', JSON.stringify(orders));
             renderAdminOrders();
+            const myModal = document.getElementById('my-orders-modal');
+            if (myModal && !myModal.classList.contains('hidden')) renderMyOrdersModal();
         }
     }
 }
@@ -1183,6 +1542,8 @@ function editMenuItem(id) {
     document.getElementById('item-price').value = item.price;
     document.getElementById('item-img').value = item.img || '';
     document.getElementById('item-desc').value = item.desc || '';
+    updateImagePreview('item');
+    document.getElementById('item-img-status').classList.add('hidden');
     renderOptionGroupsEditor(item.options);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1202,6 +1563,8 @@ function resetMenuForm() {
     document.getElementById('admin-menu-form').reset();
     document.getElementById('edit-item-id').value = '';
     document.getElementById('menu-form-title').innerText = 'Thêm món mới';
+    document.getElementById('item-img-preview').classList.add('hidden');
+    document.getElementById('item-img-status').classList.add('hidden');
     populateMenuCategorySelect();
     renderOptionGroupsEditor(createDefaultFoodOptions());
 }
@@ -1213,7 +1576,9 @@ function fillStoreForm() {
     document.getElementById('store-input-hours').value = storeInfo.hours || '';
     document.getElementById('store-input-phone').value = storeInfo.phone || '';
     document.getElementById('store-input-fee').value = storeInfo.deliveryFee;
+    document.getElementById('store-input-fee-per-km').value = storeInfo.feePerKm ?? 5000;
     document.getElementById('store-input-cover').value = storeInfo.coverImg || '';
+    updateImagePreview('cover');
 }
 
 function saveStoreInfo(e) {
@@ -1225,6 +1590,7 @@ function saveStoreInfo(e) {
         hours: document.getElementById('store-input-hours').value.trim(),
         phone: document.getElementById('store-input-phone').value.trim(),
         deliveryFee: Number(document.getElementById('store-input-fee').value),
+        feePerKm: Number(document.getElementById('store-input-fee-per-km').value),
         coverImg: document.getElementById('store-input-cover').value.trim()
     };
     if (serverConnected) {
@@ -1238,5 +1604,9 @@ function saveStoreInfo(e) {
 
 // Khởi động
 initServerSync();
+bindImageDropzone('item');
+bindImageDropzone('cover');
+startCountdownTicker();
+updateMyOrdersBadge();
 handleRoute();
 subscribeServerData();
