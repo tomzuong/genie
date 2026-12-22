@@ -1,12 +1,4 @@
 // ==================== CẤU HÌNH SERVER (FIREBASE REALTIME DB) ====================
-// Import the functions you need from the SDKs you need
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js";
-  // TODO: Add SDKs for Firebase products that you want to use
-  // https://firebase.google.com/docs/web/setup#available-libraries
-
-  // Your web app's Firebase configuration
-  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
     apiKey: "AIzaSyBEs_Xv4ZDoKibi7CeoXLN13epG6Yp1Ap4",
     authDomain: "genie-d883e.firebaseapp.com",
@@ -16,10 +8,6 @@ const firebaseConfig = {
     appId: "1:454703841986:web:a17e064eae1d131f9a315b",
     measurementId: "G-NRTNVJ11WL"
 };
-
-  // Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
 
 let db = null;
 let serverConnected = false;
