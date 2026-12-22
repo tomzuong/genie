@@ -3,7 +3,7 @@ const FIREBASE_CONFIG = {
     apiKey: "AIzaSyBEs_Xv4ZDoKibi7CeoXLN13epG6Yp1Ap4",
     authDomain: "genie-d883e.firebaseapp.com",
     // TODO: Dán đường dẫn Realtime Database của bạn vào dòng dưới (VD: https://genie-d883e-default-rtdb.asia-southeast1.firebasedatabase.app)
-    databaseURL: "",
+    databaseURL: "https://genie-70174-default-rtdb.asia-southeast1.firebasedatabase.app/",
     projectId: "genie-d883e",
     storageBucket: "genie-d883e.firebasestorage.app",
     messagingSenderId: "454703841986",
