@@ -1,12 +1,13 @@
 // ==================== CẤU HÌNH SERVER (FIREBASE REALTIME DB) ====================
-const firebaseConfig = {
-    apiKey: "AIzaSyBEs_Xv4ZDoKibi7CeoXLN13epG6Yp1Ap4",
-    authDomain: "genie-d883e.firebaseapp.com",
-    projectId: "genie-d883e",
-    storageBucket: "genie-d883e.firebasestorage.app",
-    messagingSenderId: "454703841986",
-    appId: "1:454703841986:web:a17e064eae1d131f9a315b",
-    measurementId: "G-NRTNVJ11WL"
+const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyDzijfazZSHTbP64qyns7uH1L5F9ODZHU8",
+    authDomain: "genie-70174.firebaseapp.com",
+    databaseURL: "https://genie-70174-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "genie-70174",
+    storageBucket: "genie-70174.firebasestorage.app",
+    messagingSenderId: "437199945585",
+    appId: "1:437199945585:web:b55a35c6b2a5776e1d40d0",
+    measurementId: "G-0H01014JVJ"
 };
 
 let db = null;
