@@ -41,6 +41,7 @@ const defaultStoreInfo = {
     deliveryFee: 15000,
     feePerKm: 5000,
     autoAcceptOrders: false,
+    googleMapsApiKey: "",
     coverImg: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=1200&q=80"
 };
 
@@ -328,11 +329,217 @@ function haversineDistanceKm(lat1, lon1, lat2, lon2) {
     return R * c;
 }
 
+let addressSuggestTimer = null;
+let addressBlurTimer = null;
+let currentAddressSuggestions = [];
+let activeSuggestionIndex = -1;
+let googleMapsScriptLoadedKey = '';
+let googleAutocompleteService = null;
+let googleDistanceService = null;
+let lastCalculatedAddress = '';
+
+function ensureGoogleMapsLoaded(apiKey) {
+    return new Promise((resolve) => {
+        const key = (apiKey || '').trim();
+        if (!key) return resolve(false);
+        if (window.google && window.google.maps && window.google.maps.places) {
+            if (!googleAutocompleteService) {
+                googleAutocompleteService = new window.google.maps.places.AutocompleteService();
+            }
+            if (!googleDistanceService) {
+                googleDistanceService = new window.google.maps.DistanceMatrixService();
+            }
+            return resolve(true);
+        }
+        if (googleMapsScriptLoadedKey === key) {
+            const checkInterval = setInterval(() => {
+                if (window.google && window.google.maps && window.google.maps.places) {
+                    clearInterval(checkInterval);
+                    googleAutocompleteService = new window.google.maps.places.AutocompleteService();
+                    googleDistanceService = new window.google.maps.DistanceMatrixService();
+                    resolve(true);
+                }
+            }, 150);
+            setTimeout(() => { clearInterval(checkInterval); resolve(false); }, 4000);
+            return;
+        }
+        googleMapsScriptLoadedKey = key;
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places&language=vi&region=VN`;
+        script.async = true;
+        script.defer = true;
+        script.onload = () => {
+            if (window.google && window.google.maps && window.google.maps.places) {
+                googleAutocompleteService = new window.google.maps.places.AutocompleteService();
+                googleDistanceService = new window.google.maps.DistanceMatrixService();
+                resolve(true);
+            } else {
+                resolve(false);
+            }
+        };
+        script.onerror = () => resolve(false);
+        document.head.appendChild(script);
+    });
+}
+
+function fetchGooglePredictions(query) {
+    return new Promise((resolve) => {
+        if (!googleAutocompleteService) return resolve([]);
+        googleAutocompleteService.getPlacePredictions(
+            {
+                input: query,
+                componentRestrictions: { country: 'vn' },
+                language: 'vi'
+            },
+            (predictions, status) => {
+                if (status === window.google.maps.places.PlacesServiceStatus.OK && Array.isArray(predictions)) {
+                    resolve(predictions.slice(0, 5).map(p => ({
+                        label: p.description,
+                        source: 'google',
+                        placeId: p.place_id
+                    })));
+                } else {
+                    resolve([]);
+                }
+            }
+        );
+    });
+}
+
+async function fetchFallbackSuggestions(query) {
+    const q = encodeURIComponent(`${query}, TP.HCM, Việt Nam`);
+    try {
+        const res = await fetch(`https://photon.komoot.io/api/?q=${q}&limit=5`);
+        if (res.ok) {
+            const data = await res.json();
+            const feats = Array.isArray(data.features) ? data.features : [];
+            const mapped = feats.map(f => {
+                const p = f.properties || {};
+                const parts = [p.name, p.street, p.housenumber, p.district, p.city || p.state].filter(Boolean);
+                const label = parts.join(', ');
+                const coords = f.geometry?.coordinates;
+                return label ? {
+                    label,
+                    source: 'map',
+                    coords: coords ? { lat: coords[1], lon: coords[0] } : null
+                } : null;
+            }).filter(Boolean);
+            if (mapped.length) return mapped;
+        }
+    } catch (e) {}
+
+    const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=vn&q=${encodeURIComponent(query)}`;
+    const nomRes = await fetch(nomUrl, { headers: { 'Accept-Language': 'vi' } });
+    if (!nomRes.ok) return [];
+    const nomData = await nomRes.json();
+    return (Array.isArray(nomData) ? nomData : []).map(item => ({
+        label: item.display_name,
+        source: 'map',
+        coords: { lat: Number(item.lat), lon: Number(item.lon) }
+    }));
+}
+
+function renderAddressSuggestions() {
+    const box = document.getElementById('address-suggestions');
+    if (!box) return;
+    if (!currentAddressSuggestions.length) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+    box.innerHTML = currentAddressSuggestions.map((s, idx) => `
+        <button type="button"
+            onmousedown="selectAddressSuggestion(${idx})"
+            class="w-full text-left px-3 py-2 hover:bg-orange-50 flex items-start gap-2 transition ${idx === activeSuggestionIndex ? 'bg-orange-50' : ''}">
+            <i class="fa-solid fa-location-dot text-orange-500 mt-0.5 flex-shrink-0"></i>
+            <span class="text-gray-800 leading-snug">${escapeAttr(s.label)}</span>
+        </button>
+    `).join('');
+    box.classList.remove('hidden');
+}
+
+function handleAddressInput(value) {
+    const trimmed = (value || '').trim();
+    computedDistanceKm = null;
+    computedShippingFee = null;
+    lastCalculatedAddress = '';
+    activeSuggestionIndex = -1;
+    updateCartUI();
+
+    clearTimeout(addressSuggestTimer);
+    if (trimmed.length < 3) {
+        currentAddressSuggestions = [];
+        renderAddressSuggestions();
+        return;
+    }
+
+    addressSuggestTimer = setTimeout(async () => {
+        const hasGoogle = await ensureGoogleMapsLoaded(storeInfo.googleMapsApiKey);
+        let suggestions = [];
+        if (hasGoogle) {
+            suggestions = await fetchGooglePredictions(trimmed);
+        }
+        if (!suggestions.length) {
+            suggestions = await fetchFallbackSuggestions(trimmed);
+        }
+        currentAddressSuggestions = suggestions;
+        renderAddressSuggestions();
+    }, 280);
+}
+
+function selectAddressSuggestion(idx) {
+    const chosen = currentAddressSuggestions[idx];
+    if (!chosen) return;
+    const input = document.getElementById('customer-address');
+    if (input) input.value = chosen.label;
+    currentAddressSuggestions = [];
+    activeSuggestionIndex = -1;
+    renderAddressSuggestions();
+    calculateShippingByAddress(chosen.coords || null);
+}
+
+function handleAddressKeydown(e) {
+    const box = document.getElementById('address-suggestions');
+    if (!box || box.classList.contains('hidden') || !currentAddressSuggestions.length) {
+        if (e.key === 'Enter') {
+            calculateShippingByAddress();
+        }
+        return;
+    }
+    if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        activeSuggestionIndex = (activeSuggestionIndex + 1) % currentAddressSuggestions.length;
+        renderAddressSuggestions();
+    } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        activeSuggestionIndex = (activeSuggestionIndex - 1 + currentAddressSuggestions.length) % currentAddressSuggestions.length;
+        renderAddressSuggestions();
+    } else if (e.key === 'Enter' && activeSuggestionIndex >= 0) {
+        e.preventDefault();
+        selectAddressSuggestion(activeSuggestionIndex);
+    } else if (e.key === 'Escape') {
+        currentAddressSuggestions = [];
+        renderAddressSuggestions();
+    }
+}
+
+function handleAddressBlur() {
+    clearTimeout(addressBlurTimer);
+    addressBlurTimer = setTimeout(() => {
+        currentAddressSuggestions = [];
+        renderAddressSuggestions();
+        const addr = (document.getElementById('customer-address')?.value || '').trim();
+        if (addr.length >= 4 && addr !== lastCalculatedAddress) {
+            calculateShippingByAddress();
+        }
+    }, 180);
+}
+
 async function geocodeAddress(address) {
     const key = address.trim().toLowerCase();
     if (geocodeCache[key]) return geocodeCache[key];
 
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(address + ', Vietnam')}`;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=vn&q=${encodeURIComponent(address)}`;
     const res = await fetch(url, { headers: { 'Accept-Language': 'vi' } });
     if (!res.ok) throw new Error('Không thể tra cứu địa chỉ.');
     const data = await res.json();
@@ -343,50 +550,83 @@ async function geocodeAddress(address) {
     return coords;
 }
 
-async function calculateShippingByAddress() {
+function queryGoogleDistanceKm(originAddr, destAddr) {
+    return new Promise((resolve) => {
+        if (!googleDistanceService) return resolve(null);
+        googleDistanceService.getDistanceMatrix(
+            {
+                origins: [originAddr],
+                destinations: [destAddr],
+                travelMode: window.google.maps.TravelMode.DRIVING,
+                unitSystem: window.google.maps.UnitSystem.METRIC
+            },
+            (response, status) => {
+                if (status === 'OK') {
+                    const elem = response?.rows?.[0]?.elements?.[0];
+                    if (elem && elem.status === 'OK' && elem.distance?.value) {
+                        resolve(Number((elem.distance.value / 1000).toFixed(1)));
+                        return;
+                    }
+                }
+                resolve(null);
+            }
+        );
+    });
+}
+
+async function calculateShippingByAddress(precomputedCustomerCoords = null) {
     const addrInput = document.getElementById('customer-address');
     const infoEl = document.getElementById('shipping-distance-info');
-    const btn = document.getElementById('calc-distance-btn');
     const customerAddr = (addrInput?.value || '').trim();
     const storeAddr = (storeInfo.address || '').trim();
 
-    if (!customerAddr) {
-        alert('Vui lòng nhập địa chỉ giao hàng trước khi tính phí.');
-        return;
+    if (!customerAddr || fulfillmentMode === 'pickup') return;
+
+    lastCalculatedAddress = customerAddr;
+    if (infoEl) {
+        infoEl.classList.remove('hidden');
+        infoEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1 text-orange-500"></i> Đang tự động tính khoảng cách & phí ship...`;
     }
 
-    btn.disabled = true;
-    btn.innerText = 'Đang tính...';
-    infoEl.classList.remove('hidden');
-    infoEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1 text-orange-500"></i> Đang ước tính khoảng cách từ quán...`;
-
     try {
-        const [storeCoords, customerCoords] = await Promise.all([
-            geocodeAddress(storeAddr),
-            geocodeAddress(customerAddr)
-        ]);
+        let rawKm = null;
+        const hasGoogle = await ensureGoogleMapsLoaded(storeInfo.googleMapsApiKey);
+        if (hasGoogle) {
+            rawKm = await queryGoogleDistanceKm(`${storeAddr}, TP.HCM`, customerAddr);
+        }
 
-        if (!storeCoords || !customerCoords) {
+        if (rawKm === null) {
+            const [storeCoords, customerCoords] = await Promise.all([
+                geocodeAddress(`${storeAddr}, TP.HCM, Việt Nam`),
+                precomputedCustomerCoords ? Promise.resolve(precomputedCustomerCoords) : geocodeAddress(customerAddr)
+            ]);
+            if (storeCoords && customerCoords) {
+                rawKm = haversineDistanceKm(storeCoords.lat, storeCoords.lon, customerCoords.lat, customerCoords.lon);
+            }
+        }
+
+        if (rawKm === null) {
             computedDistanceKm = null;
             computedShippingFee = roundToNearestThousand(storeInfo.deliveryFee || 0);
-            infoEl.innerHTML = `<span class="text-amber-700">Không định vị được chính xác địa chỉ. Áp dụng phí giao cơ bản: <strong>${formatVND(computedShippingFee)}</strong>.</span>`;
+            if (infoEl) {
+                infoEl.innerHTML = `<span class="text-amber-700">Chưa định vị được chi tiết địa chỉ. Áp dụng phí cơ bản: <strong>${formatVND(computedShippingFee)}</strong>.</span>`;
+            }
         } else {
-            const rawKm = haversineDistanceKm(storeCoords.lat, storeCoords.lon, customerCoords.lat, customerCoords.lon);
             computedDistanceKm = Math.max(0.1, Number(rawKm.toFixed(1)));
             const baseFee = Number(storeInfo.deliveryFee || 0);
             const perKm = Number(storeInfo.feePerKm || 5000);
-            const rawTotal = baseFee + computedDistanceKm * perKm;
-            computedShippingFee = roundToNearestThousand(rawTotal);
-
-            infoEl.innerHTML = `Khoảng cách ước tính: <strong>${computedDistanceKm} km</strong> • Phí ship (làm tròn hàng ngàn): <strong class="text-orange-600">${formatVND(computedShippingFee)}</strong>`;
+            computedShippingFee = roundToNearestThousand(baseFee + computedDistanceKm * perKm);
+            if (infoEl) {
+                infoEl.innerHTML = `Khoảng cách: <strong>${computedDistanceKm} km</strong> • Phí ship (làm tròn hàng ngàn): <strong class="text-orange-600">${formatVND(computedShippingFee)}</strong>`;
+            }
         }
     } catch (e) {
         computedDistanceKm = null;
         computedShippingFee = roundToNearestThousand(storeInfo.deliveryFee || 0);
-        infoEl.innerHTML = `<span class="text-amber-700">Lỗi kết nối bản đồ. Tạm áp dụng phí cơ bản: <strong>${formatVND(computedShippingFee)}</strong>.</span>`;
+        if (infoEl) {
+            infoEl.innerHTML = `<span class="text-amber-700">Tạm áp dụng phí giao cơ bản: <strong>${formatVND(computedShippingFee)}</strong>.</span>`;
+        }
     } finally {
-        btn.disabled = false;
-        btn.innerText = 'Tính phí';
         updateCartUI();
     }
 }
@@ -1883,6 +2123,8 @@ function fillStoreForm() {
     document.getElementById('store-input-fee').value = storeInfo.deliveryFee;
     document.getElementById('store-input-fee-per-km').value = storeInfo.feePerKm ?? 5000;
     document.getElementById('store-input-cover').value = storeInfo.coverImg || '';
+    const gmapsInput = document.getElementById('store-input-gmaps-key');
+    if (gmapsInput) gmapsInput.value = storeInfo.googleMapsApiKey || '';
     updateImagePreview('cover');
 }
 
@@ -1897,6 +2139,7 @@ function saveStoreInfo(e) {
         deliveryFee: Number(document.getElementById('store-input-fee').value),
         feePerKm: Number(document.getElementById('store-input-fee-per-km').value),
         autoAcceptOrders: Boolean(storeInfo.autoAcceptOrders),
+        googleMapsApiKey: (document.getElementById('store-input-gmaps-key')?.value || '').trim(),
         coverImg: document.getElementById('store-input-cover').value.trim()
     };
     if (serverConnected) {
