@@ -246,6 +246,8 @@ let countdownTimerId = null;
 // Bộ lọc đơn hàng Admin
 let adminOrderTimeFilter = 'all';
 let adminOrderStatusFilter = 'all';
+let adminCustomDateFrom = '';
+let adminCustomDateTo = '';
 
 const formatVND = (num) => Number(num || 0).toLocaleString('vi-VN') + 'đ';
 const roundToNearestThousand = (amount) => Math.round(Number(amount || 0) / 1000) * 1000;
@@ -1276,6 +1278,10 @@ function toggleAutoAcceptOrders(enabled) {
 
 function setOrderTimeFilter(filter) {
     adminOrderTimeFilter = filter;
+    const panel = document.getElementById('custom-date-range-panel');
+    if (panel && filter !== 'custom') {
+        panel.classList.add('hidden');
+    }
     document.querySelectorAll('.order-time-filter-btn').forEach(btn => {
         const active = btn.getAttribute('data-time-filter') === filter;
         btn.classList.toggle('bg-gray-900', active);
@@ -1286,6 +1292,38 @@ function setOrderTimeFilter(filter) {
         btn.classList.toggle('border-gray-200', !active);
     });
     renderAdminOrders();
+}
+
+function toggleDateRangePicker() {
+    const panel = document.getElementById('custom-date-range-panel');
+    if (!panel) return;
+    panel.classList.toggle('hidden');
+}
+
+function applyCustomDateRange() {
+    const fromVal = document.getElementById('filter-date-from')?.value || '';
+    const toVal = document.getElementById('filter-date-to')?.value || '';
+    if (!fromVal && !toVal) {
+        alert('Vui lòng chọn ít nhất ngày bắt đầu hoặc ngày kết thúc.');
+        return;
+    }
+    if (fromVal && toVal && fromVal > toVal) {
+        alert('Ngày bắt đầu không được lớn hơn ngày kết thúc.');
+        return;
+    }
+    adminCustomDateFrom = fromVal;
+    adminCustomDateTo = toVal;
+    setOrderTimeFilter('custom');
+}
+
+function clearCustomDateRange() {
+    adminCustomDateFrom = '';
+    adminCustomDateTo = '';
+    const fromInput = document.getElementById('filter-date-from');
+    const toInput = document.getElementById('filter-date-to');
+    if (fromInput) fromInput.value = '';
+    if (toInput) toInput.value = '';
+    setOrderTimeFilter('all');
 }
 
 function setOrderStatusFilter(status) {
@@ -1313,6 +1351,19 @@ function isOrderInTimeFilter(order, filter) {
     if (filter === 'month') {
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
         return orderDate.getTime() >= startOfMonth;
+    }
+    if (filter === 'custom') {
+        if (adminCustomDateFrom) {
+            const [y, m, d] = adminCustomDateFrom.split('-').map(Number);
+            const fromTs = new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+            if (orderDate.getTime() < fromTs) return false;
+        }
+        if (adminCustomDateTo) {
+            const [y, m, d] = adminCustomDateTo.split('-').map(Number);
+            const toTs = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+            if (orderDate.getTime() > toTs) return false;
+        }
+        return true;
     }
     return true;
 }

@@ -12,14 +12,14 @@
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .menu-card:hover {
-    border-color: #f97316;
+    border-color: #b08636;
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
 }
 
 /* Vùng kéo thả hình ảnh trong Admin */
 .dropzone-area.drag-over {
-    border-color: #f97316 !important;
-    background-color: #fff7ed !important;
+    border-color: #b08636 !important;
+    background-color: #fbf8f1 !important;
 }
 
 /* Tùy chỉnh thanh cuộn cho giỏ hàng & lịch sử đơn */
@@ -38,5 +38,5 @@
 }
 #cart-items::-webkit-scrollbar-thumb:hover,
 #my-orders-list::-webkit-scrollbar-thumb:hover {
-    background: #f97316;
+    background: #b08636;
 }
