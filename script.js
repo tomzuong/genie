@@ -1,3 +1,34 @@
+// ==================== CẤU HÌNH SERVER (FIREBASE REALTIME DB) ====================
+const FIREBASE_CONFIG = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+    projectId: "YOUR_PROJECT",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+};
+
+let db = null;
+let serverConnected = false;
+
+function initServerSync() {
+    if (
+        typeof firebase === 'undefined' ||
+        !FIREBASE_CONFIG.databaseURL ||
+        FIREBASE_CONFIG.databaseURL.includes('YOUR_PROJECT')
+    ) {
+        console.warn('Chưa cấu hình FIREBASE_CONFIG. Đang dùng tạm bộ nhớ cục bộ.');
+        return false;
+    }
+    if (!firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+    }
+    db = firebase.database();
+    serverConnected = true;
+    return true;
+}
+
 // Dữ liệu mặc định
 const defaultStoreInfo = {
     name: "Bếp Nhà Mình",
@@ -153,11 +184,7 @@ const defaultMenuItems = [
     }
 ];
 
-const orderStatuses = [
-    "Đơn mới",
-    "Đang thực hiện",
-    "Hoàn thành"
-];
+const orderStatuses = ["Đơn mới", "Đang thực hiện", "Hoàn thành"];
 
 function normalizeOrderStatus(status) {
     if (orderStatuses.includes(status)) return status;
@@ -166,15 +193,9 @@ function normalizeOrderStatus(status) {
 }
 
 function getStatusButtonClass(status, isActive) {
-    if (!isActive) {
-        return "bg-white text-gray-600 border-gray-200 hover:bg-gray-50";
-    }
-    if (status === "Đơn mới") {
-        return "bg-orange-500 text-white border-orange-500 shadow-sm";
-    }
-    if (status === "Đang thực hiện") {
-        return "bg-amber-500 text-white border-amber-500 shadow-sm";
-    }
+    if (!isActive) return "bg-white text-gray-600 border-gray-200 hover:bg-gray-50";
+    if (status === "Đơn mới") return "bg-orange-500 text-white border-orange-500 shadow-sm";
+    if (status === "Đang thực hiện") return "bg-amber-500 text-white border-amber-500 shadow-sm";
     return "bg-green-600 text-white border-green-600 shadow-sm";
 }
 
@@ -185,25 +206,26 @@ function normalizeMenuItem(item) {
     };
 }
 
-let storeInfo = JSON.parse(localStorage.getItem('store_info')) || defaultStoreInfo;
-let storeCategories = JSON.parse(localStorage.getItem('store_categories')) || defaultCategories;
-let menuItems = (JSON.parse(localStorage.getItem('menu_items')) || defaultMenuItems).map(normalizeMenuItem);
-let orders = (JSON.parse(localStorage.getItem('store_orders')) || []).map(o => ({
-    ...o,
-    status: normalizeOrderStatus(o.status)
-}));
+let storeInfo = { ...defaultStoreInfo };
+let storeCategories = [...defaultCategories];
+let menuItems = defaultMenuItems.map(normalizeMenuItem);
+let orders = [];
 let cart = JSON.parse(localStorage.getItem('single_store_cart')) || [];
+
+// Bảo mật Admin
+const DEFAULT_ADMIN_PASS_HASH = "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9"; // sha256('admin123')
+let adminPasswordHash = localStorage.getItem('admin_pass_hash') || DEFAULT_ADMIN_PASS_HASH;
+let isAdminAuthenticated = sessionStorage.getItem('admin_auth_ok') === '1';
 
 let currentCategory = 'all';
 let searchQuery = '';
 let activeModalItem = null;
 let modalQty = 1;
 let toastTimer = null;
-let fulfillmentMode = 'delivery'; // 'delivery' | 'pickup'
+let fulfillmentMode = 'delivery';
 
-// Biến theo dõi đơn mới cho Admin
-let adminPollTimer = null;
-let lastKnownOrderIds = new Set(orders.map(o => o.id));
+let ordersInitialized = false;
+let knownOrderIds = new Set();
 let adminToastTimer = null;
 
 const formatVND = (num) => Number(num || 0).toLocaleString('vi-VN') + 'đ';
@@ -214,6 +236,13 @@ function escapeAttr(val) {
         .replace(/"/g, '&quot;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
+}
+
+async function hashPassword(plain) {
+    const encoder = new TextEncoder();
+    const data = encoder.encode(String(plain));
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 function getCategoryName(catId) {
@@ -227,7 +256,6 @@ function getActiveDeliveryFee() {
 
 function setFulfillmentMode(mode) {
     fulfillmentMode = mode === 'pickup' ? 'pickup' : 'delivery';
-
     const deliveryBtn = document.getElementById('mode-delivery-btn');
     const pickupBtn = document.getElementById('mode-pickup-btn');
     const addressWrap = document.getElementById('delivery-address-wrap');
@@ -239,24 +267,18 @@ function setFulfillmentMode(mode) {
 
     if (deliveryBtn && pickupBtn) {
         if (fulfillmentMode === 'delivery') {
-            deliveryBtn.classList.remove(...inactiveCls);
-            deliveryBtn.classList.add(...activeCls);
-            pickupBtn.classList.remove(...activeCls);
-            pickupBtn.classList.add(...inactiveCls);
+            deliveryBtn.classList.remove(...inactiveCls); deliveryBtn.classList.add(...activeCls);
+            pickupBtn.classList.remove(...activeCls); pickupBtn.classList.add(...inactiveCls);
         } else {
-            pickupBtn.classList.remove(...inactiveCls);
-            pickupBtn.classList.add(...activeCls);
-            deliveryBtn.classList.remove(...activeCls);
-            deliveryBtn.classList.add(...inactiveCls);
+            pickupBtn.classList.remove(...inactiveCls); pickupBtn.classList.add(...activeCls);
+            deliveryBtn.classList.remove(...activeCls); deliveryBtn.classList.add(...inactiveCls);
         }
     }
-
     if (addressWrap) addressWrap.classList.toggle('hidden', fulfillmentMode === 'pickup');
     if (pickupNote) {
         pickupNote.classList.toggle('hidden', fulfillmentMode !== 'pickup');
         if (pickupAddr) pickupAddr.innerText = storeInfo.address || '';
     }
-
     updateCartUI();
 }
 
@@ -266,9 +288,182 @@ function showToast(message) {
     document.getElementById('toast-text').innerText = message;
     toast.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-        toast.classList.add('hidden');
-    }, 2000);
+    toastTimer = setTimeout(() => toast.classList.add('hidden'), 2000);
+}
+
+// ==================== ĐĂNG NHẬP & ĐỔI MẬT KHẨU ADMIN ====================
+function syncAdminGateUI() {
+    const loginScreen = document.getElementById('admin-login-screen');
+    const dashboard = document.getElementById('admin-dashboard');
+    if (!loginScreen || !dashboard) return;
+    loginScreen.classList.toggle('hidden', isAdminAuthenticated);
+    dashboard.classList.toggle('hidden', !isAdminAuthenticated);
+}
+
+async function handleAdminLogin(e) {
+    e.preventDefault();
+    const input = document.getElementById('admin-login-password');
+    const errEl = document.getElementById('admin-login-error');
+    const enteredHash = await hashPassword(input.value);
+
+    if (enteredHash === adminPasswordHash) {
+        isAdminAuthenticated = true;
+        sessionStorage.setItem('admin_auth_ok', '1');
+        errEl.classList.add('hidden');
+        input.value = '';
+        syncAdminGateUI();
+        refreshAdminViews();
+    } else {
+        errEl.innerText = 'Mật khẩu không chính xác.';
+        errEl.classList.remove('hidden');
+    }
+}
+
+function logoutAdmin() {
+    isAdminAuthenticated = false;
+    sessionStorage.removeItem('admin_auth_ok');
+    dismissAdminToast();
+    syncAdminGateUI();
+}
+
+async function changeAdminPassword(e) {
+    e.preventDefault();
+    const curEl = document.getElementById('current-admin-password');
+    const newEl = document.getElementById('new-admin-password');
+    const confirmEl = document.getElementById('confirm-admin-password');
+
+    const curHash = await hashPassword(curEl.value);
+    if (curHash !== adminPasswordHash) {
+        alert('Mật khẩu hiện tại không đúng.');
+        return;
+    }
+    if (newEl.value.length < 6) {
+        alert('Mật khẩu mới phải có ít nhất 6 ký tự.');
+        return;
+    }
+    if (newEl.value !== confirmEl.value) {
+        alert('Xác nhận mật khẩu mới không khớp.');
+        return;
+    }
+
+    const newHash = await hashPassword(newEl.value);
+    adminPasswordHash = newHash;
+    localStorage.setItem('admin_pass_hash', newHash);
+    if (serverConnected && db) {
+        db.ref('store/adminAuth/passwordHash').set(newHash);
+    }
+
+    document.getElementById('admin-password-form').reset();
+    showToast('Đã đổi mật khẩu Admin');
+}
+
+// ==================== ĐỒNG BỘ REALTIME VỚI SERVER ====================
+function setPath(path, value) {
+    if (!serverConnected || !db) return Promise.resolve();
+    return db.ref(path).set(value);
+}
+
+function subscribeServerData() {
+    if (!serverConnected || !db) {
+        storeInfo = JSON.parse(localStorage.getItem('store_info')) || defaultStoreInfo;
+        storeCategories = JSON.parse(localStorage.getItem('store_categories')) || defaultCategories;
+        menuItems = (JSON.parse(localStorage.getItem('menu_items')) || defaultMenuItems).map(normalizeMenuItem);
+        orders = (JSON.parse(localStorage.getItem('store_orders')) || []).map(o => ({ ...o, status: normalizeOrderStatus(o.status) }));
+        knownOrderIds = new Set(orders.map(o => o.id));
+        ordersInitialized = true;
+        refreshAllViews();
+        return;
+    }
+
+    db.ref('store').once('value').then((snap) => {
+        const val = snap.val() || {};
+        if (!val.info) db.ref('store/info').set(defaultStoreInfo);
+        if (!val.categories) db.ref('store/categories').set(defaultCategories);
+        if (!val.menu) db.ref('store/menu').set(defaultMenuItems);
+        if (!val.adminAuth || !val.adminAuth.passwordHash) {
+            db.ref('store/adminAuth/passwordHash').set(adminPasswordHash);
+        }
+    });
+
+    db.ref('store/adminAuth/passwordHash').on('value', (snap) => {
+        if (snap.exists() && typeof snap.val() === 'string') {
+            adminPasswordHash = snap.val();
+            localStorage.setItem('admin_pass_hash', adminPasswordHash);
+        }
+    });
+
+    db.ref('store/info').on('value', (snap) => {
+        if (snap.exists()) {
+            storeInfo = { ...defaultStoreInfo, ...snap.val() };
+            renderStoreInfo();
+            setFulfillmentMode(fulfillmentMode);
+            if (window.location.hash === '#admin' && isAdminAuthenticated) fillStoreForm();
+        }
+    });
+
+    db.ref('store/categories').on('value', (snap) => {
+        if (snap.exists()) {
+            const raw = snap.val();
+            storeCategories = Array.isArray(raw) ? raw : Object.values(raw);
+            if (currentCategory !== 'all' && !storeCategories.some(c => c.id === currentCategory)) {
+                currentCategory = 'all';
+            }
+            renderCategories();
+            if (isAdminAuthenticated) {
+                populateMenuCategorySelect();
+                renderAdminCategories();
+                renderAdminMenuTable();
+            }
+        }
+    });
+
+    db.ref('store/menu').on('value', (snap) => {
+        if (snap.exists()) {
+            const raw = snap.val();
+            const arr = Array.isArray(raw) ? raw : Object.values(raw);
+            menuItems = arr.filter(Boolean).map(normalizeMenuItem);
+            renderMenu();
+            if (isAdminAuthenticated) {
+                renderAdminMenuTable();
+                renderAdminCategories();
+            }
+        }
+    });
+
+    db.ref('store/orders').on('value', (snap) => {
+        const raw = snap.val() || {};
+        const list = Object.values(raw)
+            .filter(Boolean)
+            .map(o => ({ ...o, status: normalizeOrderStatus(o.status) }))
+            .sort((a, b) => (b.createdAtTs || 0) - (a.createdAtTs || 0));
+
+        if (ordersInitialized && window.location.hash === '#admin' && isAdminAuthenticated) {
+            const newlyArrived = list.filter(o => !knownOrderIds.has(o.id));
+            if (newlyArrived.length > 0) showAdminNewOrderAlert(newlyArrived);
+        }
+
+        orders = list;
+        knownOrderIds = new Set(list.map(o => o.id));
+        ordersInitialized = true;
+        if (isAdminAuthenticated) renderAdminOrders();
+    });
+}
+
+function refreshAdminViews() {
+    renderAdminOrders();
+    renderAdminCategories();
+    populateMenuCategorySelect();
+    renderAdminMenuTable();
+    renderOptionGroupsEditor(createDefaultFoodOptions());
+    fillStoreForm();
+}
+
+function refreshAllViews() {
+    renderStoreInfo();
+    renderCategories();
+    renderMenu();
+    setFulfillmentMode(fulfillmentMode);
+    if (isAdminAuthenticated) refreshAdminViews();
 }
 
 // ==================== THÔNG BÁO ĐƠN MỚI (ADMIN) ====================
@@ -278,17 +473,14 @@ function playNewOrderSound() {
         if (!AudioCtx) return;
         const ctx = new AudioCtx();
         const now = ctx.currentTime;
-
         const osc1 = ctx.createOscillator();
         const gain1 = ctx.createGain();
         osc1.type = 'sine';
         osc1.frequency.setValueAtTime(880, now);
         gain1.gain.setValueAtTime(0.25, now);
         gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-        osc1.connect(gain1);
-        gain1.connect(ctx.destination);
-        osc1.start(now);
-        osc1.stop(now + 0.35);
+        osc1.connect(gain1); gain1.connect(ctx.destination);
+        osc1.start(now); osc1.stop(now + 0.35);
 
         const osc2 = ctx.createOscillator();
         const gain2 = ctx.createGain();
@@ -296,31 +488,23 @@ function playNewOrderSound() {
         osc2.frequency.setValueAtTime(1174.66, now + 0.15);
         gain2.gain.setValueAtTime(0.25, now + 0.15);
         gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-        osc2.connect(gain2);
-        gain2.connect(ctx.destination);
-        osc2.start(now + 0.15);
-        osc2.stop(now + 0.6);
-    } catch (e) {
-        // Bỏ qua nếu trình duyệt chặn autoplay
-    }
+        osc2.connect(gain2); gain2.connect(ctx.destination);
+        osc2.start(now + 0.15); osc2.stop(now + 0.6);
+    } catch (e) {}
 }
 
 function showAdminNewOrderAlert(newOrders) {
     const latest = newOrders[0];
     const toast = document.getElementById('admin-new-order-toast');
     const detail = document.getElementById('admin-toast-detail');
-
     if (toast && detail) {
         detail.innerText = newOrders.length === 1
             ? `Đơn #${latest.id} - ${latest.customerName} (${formatVND(latest.total)})`
             : `Vừa nhận thêm ${newOrders.length} đơn hàng mới!`;
         toast.classList.remove('hidden');
         clearTimeout(adminToastTimer);
-        adminToastTimer = setTimeout(() => {
-            dismissAdminToast();
-        }, 8000);
+        adminToastTimer = setTimeout(dismissAdminToast, 8000);
     }
-
     document.title = `(${newOrders.length}) ĐƠN MỚI! - Quản trị quán`;
     playNewOrderSound();
 }
@@ -328,51 +512,8 @@ function showAdminNewOrderAlert(newOrders) {
 function dismissAdminToast() {
     const toast = document.getElementById('admin-new-order-toast');
     if (toast) toast.classList.add('hidden');
-    if (window.location.hash === '#admin') {
-        document.title = `Quản trị quán - ${storeInfo.name}`;
-    }
+    if (window.location.hash === '#admin') document.title = `Quản trị quán - ${storeInfo.name}`;
 }
-
-function checkForNewOrders() {
-    if (window.location.hash !== '#admin') return;
-
-    const latestOrders = (JSON.parse(localStorage.getItem('store_orders')) || []).map(o => ({
-        ...o,
-        status: normalizeOrderStatus(o.status)
-    }));
-    const newOrders = latestOrders.filter(o => !lastKnownOrderIds.has(o.id));
-
-    if (newOrders.length > 0) {
-        orders = latestOrders;
-        lastKnownOrderIds = new Set(latestOrders.map(o => o.id));
-        renderAdminOrders();
-        showAdminNewOrderAlert(newOrders);
-    } else if (latestOrders.length !== orders.length) {
-        orders = latestOrders;
-        lastKnownOrderIds = new Set(latestOrders.map(o => o.id));
-        renderAdminOrders();
-    }
-}
-
-function startAdminAutoRefresh() {
-    stopAdminAutoRefresh();
-    const currentOrders = JSON.parse(localStorage.getItem('store_orders')) || [];
-    lastKnownOrderIds = new Set(currentOrders.map(o => o.id));
-    adminPollTimer = setInterval(checkForNewOrders, 3000);
-}
-
-function stopAdminAutoRefresh() {
-    if (adminPollTimer) {
-        clearInterval(adminPollTimer);
-        adminPollTimer = null;
-    }
-}
-
-window.addEventListener('storage', (e) => {
-    if (e.key === 'store_orders' && window.location.hash === '#admin') {
-        checkForNewOrders();
-    }
-});
 
 // Điều hướng bằng hash (#admin)
 function handleRoute() {
@@ -382,24 +523,12 @@ function handleRoute() {
 
     if (isAdmin) {
         closeCart();
-        document.title = `Quản trị quán - ${storeInfo.name}`;
-        storeCategories = JSON.parse(localStorage.getItem('store_categories')) || defaultCategories;
-        renderAdminOrders();
-        renderAdminCategories();
-        populateMenuCategorySelect();
-        renderAdminMenuTable();
-        renderOptionGroupsEditor(createDefaultFoodOptions());
-        fillStoreForm();
-        startAdminAutoRefresh();
-    } else {
-        stopAdminAutoRefresh();
         dismissAdminToast();
-        storeCategories = JSON.parse(localStorage.getItem('store_categories')) || defaultCategories;
-        menuItems = (JSON.parse(localStorage.getItem('menu_items')) || defaultMenuItems).map(normalizeMenuItem);
-        storeInfo = JSON.parse(localStorage.getItem('store_info')) || defaultStoreInfo;
-        if (currentCategory !== 'all' && !storeCategories.some(c => c.id === currentCategory)) {
-            currentCategory = 'all';
-        }
+        document.title = `Quản trị quán - ${storeInfo.name}`;
+        syncAdminGateUI();
+        if (isAdminAuthenticated) refreshAdminViews();
+    } else {
+        dismissAdminToast();
         renderStoreInfo();
         renderCategories();
         renderMenu();
@@ -413,22 +542,23 @@ window.addEventListener('hashchange', handleRoute);
 function renderStoreInfo() {
     document.getElementById('store-name-header').innerText = storeInfo.name;
     document.getElementById('store-name-footer').innerText = storeInfo.name;
-    document.title = `${storeInfo.name} - Đặt món trực tuyến`;
-
+    if (window.location.hash !== '#admin') {
+        document.title = `${storeInfo.name} - Đặt món trực tuyến`;
+    }
     document.getElementById('store-info').innerHTML = `
         <div class="h-44 sm:h-56 relative">
-            <img src="${storeInfo.coverImg}" alt="${storeInfo.name}" class="w-full h-full object-cover">
+            <img src="${storeInfo.coverImg}" alt="${escapeAttr(storeInfo.name)}" class="w-full h-full object-cover">
             <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent flex items-end p-5 sm:p-6">
                 <div class="text-white">
-                    <h1 class="text-2xl sm:text-3xl font-bold">${storeInfo.name}</h1>
-                    <p class="text-sm text-gray-200 mt-1">${storeInfo.tagline}</p>
+                    <h1 class="text-2xl sm:text-3xl font-bold">${escapeAttr(storeInfo.name)}</h1>
+                    <p class="text-sm text-gray-200 mt-1">${escapeAttr(storeInfo.tagline)}</p>
                 </div>
             </div>
         </div>
         <div class="p-4 sm:px-6 flex flex-wrap gap-x-6 gap-y-2 text-xs sm:text-sm text-gray-600">
-            <span class="flex items-center gap-1.5"><i class="fa-solid fa-location-dot text-orange-500"></i> ${storeInfo.address}</span>
-            <span class="flex items-center gap-1.5"><i class="fa-regular fa-clock text-orange-500"></i> Mở cửa: ${storeInfo.hours}</span>
-            <span class="flex items-center gap-1.5"><i class="fa-solid fa-phone text-orange-500"></i> ${storeInfo.phone}</span>
+            <span class="flex items-center gap-1.5"><i class="fa-solid fa-location-dot text-orange-500"></i> ${escapeAttr(storeInfo.address)}</span>
+            <span class="flex items-center gap-1.5"><i class="fa-regular fa-clock text-orange-500"></i> Mở cửa: ${escapeAttr(storeInfo.hours)}</span>
+            <span class="flex items-center gap-1.5"><i class="fa-solid fa-phone text-orange-500"></i> ${escapeAttr(storeInfo.phone)}</span>
         </div>
     `;
 }
@@ -437,7 +567,7 @@ function renderCategories() {
     const container = document.getElementById('category-list');
     const allCats = [{ id: 'all', name: 'Tất cả' }, ...storeCategories];
     container.innerHTML = allCats.map(cat => `
-        <button onclick="selectCategory('${cat.id}')" 
+        <button onclick="selectCategory('${escapeAttr(cat.id)}')" 
             class="px-4 py-2 rounded-full whitespace-nowrap text-sm font-medium transition border
             ${currentCategory === cat.id ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-gray-700 border-gray-200 hover:border-orange-500'}">
             ${escapeAttr(cat.name)}
@@ -459,8 +589,8 @@ function handleSearch(val) {
 function renderMenu() {
     const filtered = menuItems.filter(item => {
         const matchCat = currentCategory === 'all' || item.category === currentCategory;
-        const matchSearch = item.name.toLowerCase().includes(searchQuery) || 
-                            (item.desc || '').toLowerCase().includes(searchQuery);
+        const matchSearch = item.name.toLowerCase().includes(searchQuery) ||
+            (item.desc || '').toLowerCase().includes(searchQuery);
         return matchCat && matchSearch;
     });
 
@@ -472,7 +602,7 @@ function renderMenu() {
 
     grid.innerHTML = filtered.map(item => `
         <div onclick="openItemModal(${item.id})" class="menu-card bg-white p-4 rounded-2xl border border-gray-100 cursor-pointer flex gap-4 shadow-sm">
-            <img src="${item.img || 'https://via.placeholder.com/150?text=Mon+An'}" alt="${item.name}" class="w-24 h-24 rounded-xl object-cover flex-shrink-0">
+            <img src="${item.img || 'https://via.placeholder.com/150?text=Mon+An'}" alt="${escapeAttr(item.name)}" class="w-24 h-24 rounded-xl object-cover flex-shrink-0">
             <div class="flex-1 flex flex-col justify-between">
                 <div>
                     <h3 class="font-bold text-gray-900">${escapeAttr(item.name)}</h3>
@@ -529,13 +659,7 @@ function openItemModal(itemId) {
                     </label>
                 `;
             }).join('');
-
-            return `
-                <div class="mb-3 last:mb-0">
-                    <h4 class="font-semibold text-sm mb-2">${escapeAttr(group.name)} <span class="text-xs font-normal text-gray-400">${badgeText}</span></h4>
-                    <div class="space-y-2">${choicesHtml}</div>
-                </div>
-            `;
+            return `<div class="mb-3 last:mb-0"><h4 class="font-semibold text-sm mb-2">${escapeAttr(group.name)} <span class="text-xs font-normal text-gray-400">${badgeText}</span></h4><div class="space-y-2">${choicesHtml}</div></div>`;
         }).join('');
         toppingsContainer.innerHTML = '';
     }
@@ -558,7 +682,6 @@ function collectSelectedOptions() {
     const groups = getItemOptionGroups(activeModalItem);
     const selectedLabels = [];
     let extraPrice = 0;
-
     groups.forEach((group, gIdx) => {
         const inputs = Array.from(document.querySelectorAll(`input[name="opt-group-${gIdx}"]:checked`));
         inputs.forEach(el => {
@@ -569,78 +692,59 @@ function collectSelectedOptions() {
             }
         });
     });
-
     return { selectedLabels, extraPrice };
 }
 
 function updateModalPrice() {
     if (!activeModalItem) return;
     const { extraPrice } = collectSelectedOptions();
-    const total = Number(activeModalItem.price || 0) + extraPrice;
-    document.getElementById('modal-total-price').innerText = formatVND(total * modalQty);
+    document.getElementById('modal-total-price').innerText = formatVND((Number(activeModalItem.price || 0) + extraPrice) * modalQty);
 }
 
 function confirmAddToCart() {
     if (!activeModalItem) return;
     const groups = getItemOptionGroups(activeModalItem);
-
     for (let gIdx = 0; gIdx < groups.length; gIdx++) {
         const group = groups[gIdx];
         if (group.required && (group.choices || []).length > 0) {
-            const checkedCount = document.querySelectorAll(`input[name="opt-group-${gIdx}"]:checked`).length;
-            if (checkedCount === 0) {
+            if (document.querySelectorAll(`input[name="opt-group-${gIdx}"]:checked`).length === 0) {
                 alert(`Vui lòng chọn "${group.name}".`);
                 return;
             }
         }
     }
-
     const { selectedLabels, extraPrice } = collectSelectedOptions();
     const note = document.getElementById('modal-note').value.trim();
-    const unitPrice = Number(activeModalItem.price || 0) + extraPrice;
-
     cart.push({
         cartId: Date.now(),
         itemId: activeModalItem.id,
         name: activeModalItem.name,
         optionsSummary: selectedLabels.join(', '),
         note,
-        unitPrice,
+        unitPrice: Number(activeModalItem.price || 0) + extraPrice,
         qty: modalQty
     });
-
     saveCart();
     closeItemModal();
     showToast(`Đã thêm ${modalQty}x ${activeModalItem.name}`);
 }
 
 function openCart() {
-    const drawer = document.getElementById('cart-drawer');
-    const overlay = document.getElementById('cart-overlay');
-    drawer.classList.remove('translate-x-full');
-    overlay.classList.remove('hidden');
+    document.getElementById('cart-drawer').classList.remove('translate-x-full');
+    document.getElementById('cart-overlay').classList.remove('hidden');
 }
 
 function closeCart() {
-    const drawer = document.getElementById('cart-drawer');
-    const overlay = document.getElementById('cart-overlay');
-    drawer.classList.add('translate-x-full');
-    overlay.classList.add('hidden');
+    document.getElementById('cart-drawer').classList.add('translate-x-full');
+    document.getElementById('cart-overlay').classList.add('hidden');
 }
 
 function toggleCart() {
-    const drawer = document.getElementById('cart-drawer');
-    const isClosed = drawer.classList.contains('translate-x-full');
-    if (isClosed) {
-        openCart();
-    } else {
-        closeCart();
-    }
+    document.getElementById('cart-drawer').classList.contains('translate-x-full') ? openCart() : closeCart();
 }
 
 function openCartFromOrderBar() {
-    if (cart.length === 0) return;
-    openCart();
+    if (cart.length > 0) openCart();
 }
 
 function saveCart() {
@@ -671,7 +775,6 @@ function updateCartUI() {
     const total = subtotal + fee;
 
     document.getElementById('cart-badge').innerText = totalItems;
-
     const stickyBar = document.getElementById('sticky-order-bar');
     if (stickyBar) {
         if (totalItems > 0 && window.location.hash !== '#admin') {
@@ -685,7 +788,6 @@ function updateCartUI() {
 
     const container = document.getElementById('cart-items');
     const checkoutBtn = document.getElementById('checkout-btn');
-
     if (cart.length === 0) {
         container.innerHTML = `<div class="text-center py-12 text-gray-400"><i class="fa-solid fa-basket-shopping text-4xl mb-2"></i><p>Giỏ hàng trống</p></div>`;
         checkoutBtn.disabled = true;
@@ -696,24 +798,21 @@ function updateCartUI() {
     }
 
     checkoutBtn.disabled = false;
-    container.innerHTML = cart.map(item => {
-        const optText = formatCartItemOptions(item);
-        return `
-            <div class="flex justify-between gap-3 border-b pb-3">
-                <div class="flex-1">
-                    <p class="font-bold text-sm">${escapeAttr(item.name)}</p>
-                    ${optText ? `<p class="text-xs text-gray-500">${escapeAttr(optText)}</p>` : ''}
-                    ${item.note ? `<p class="text-xs text-orange-600 italic">Ghi chú: ${escapeAttr(item.note)}</p>` : ''}
-                    <p class="text-sm font-semibold text-orange-600 mt-1">${formatVND(item.unitPrice * item.qty)}</p>
-                </div>
-                <div class="flex items-center border rounded-lg h-8 self-center">
-                    <button onclick="updateCartQty(${item.cartId}, -1)" class="px-2.5 text-orange-500 font-bold">-</button>
-                    <span class="px-2 text-xs font-bold">${item.qty}</span>
-                    <button onclick="updateCartQty(${item.cartId}, 1)" class="px-2.5 text-orange-500 font-bold">+</button>
-                </div>
+    container.innerHTML = cart.map(item => `
+        <div class="flex justify-between gap-3 border-b pb-3">
+            <div class="flex-1">
+                <p class="font-bold text-sm">${escapeAttr(item.name)}</p>
+                ${formatCartItemOptions(item) ? `<p class="text-xs text-gray-500">${escapeAttr(formatCartItemOptions(item))}</p>` : ''}
+                ${item.note ? `<p class="text-xs text-orange-600 italic">Ghi chú: ${escapeAttr(item.note)}</p>` : ''}
+                <p class="text-sm font-semibold text-orange-600 mt-1">${formatVND(item.unitPrice * item.qty)}</p>
             </div>
-        `;
-    }).join('');
+            <div class="flex items-center border rounded-lg h-8 self-center">
+                <button onclick="updateCartQty(${item.cartId}, -1)" class="px-2.5 text-orange-500 font-bold">-</button>
+                <span class="px-2 text-xs font-bold">${item.qty}</span>
+                <button onclick="updateCartQty(${item.cartId}, 1)" class="px-2.5 text-orange-500 font-bold">+</button>
+            </div>
+        </div>
+    `).join('');
 
     document.getElementById('cart-subtotal').innerText = formatVND(subtotal);
     document.getElementById('cart-delivery-fee').innerText = fee === 0 ? 'Miễn phí' : formatVND(fee);
@@ -738,10 +837,12 @@ function placeOrder() {
     const fee = getActiveDeliveryFee();
     const total = subtotal + fee;
     const itemCount = cart.reduce((sum, item) => sum + item.qty, 0);
+    const nowTs = Date.now();
 
     const newOrder = {
-        id: 'DH' + Date.now().toString().slice(-6),
-        createdAt: new Date().toLocaleString('vi-VN'),
+        id: 'DH' + nowTs.toString().slice(-6),
+        createdAtTs: nowTs,
+        createdAt: new Date(nowTs).toLocaleString('vi-VN'),
         fulfillmentMode,
         customerName: name,
         customerPhone: phone,
@@ -752,9 +853,15 @@ function placeOrder() {
         total,
         status: "Đơn mới"
     };
-    orders.unshift(newOrder);
-    lastKnownOrderIds.add(newOrder.id);
-    localStorage.setItem('store_orders', JSON.stringify(orders));
+
+    knownOrderIds.add(newOrder.id);
+    if (serverConnected && db) {
+        db.ref(`store/orders/${newOrder.id}`).set(newOrder);
+    } else {
+        orders.unshift(newOrder);
+        localStorage.setItem('store_orders', JSON.stringify(orders));
+        if (isAdminAuthenticated) renderAdminOrders();
+    }
 
     document.getElementById('order-summary').innerHTML = `
         <p><span class="text-gray-500">Mã đơn:</span> <strong>#${newOrder.id}</strong></p>
@@ -768,7 +875,6 @@ function placeOrder() {
 
     closeCart();
     document.getElementById('order-success-modal').classList.remove('hidden');
-
     cart = [];
     saveCart();
 }
@@ -779,26 +885,21 @@ function closeSuccessModal() {
 
 // ==================== PHẦN QUẢN TRỊ (#admin) ====================
 function switchAdminTab(tab) {
-    ['orders', 'categories', 'menu', 'store'].forEach(t => {
+    ['orders', 'menu', 'store'].forEach(t => {
         document.getElementById(`admin-tab-${t}`).classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`tab-btn-${t}`);
-        if (t === tab) {
-            btn.classList.add('border-orange-500', 'text-orange-600');
-            btn.classList.remove('border-transparent', 'text-gray-500');
-        } else {
-            btn.classList.remove('border-orange-500', 'text-orange-600');
-            btn.classList.add('border-transparent', 'text-gray-500');
-        }
+        btn.classList.toggle('border-orange-500', t === tab);
+        btn.classList.toggle('text-orange-600', t === tab);
+        btn.classList.toggle('border-transparent', t !== tab);
+        btn.classList.toggle('text-gray-500', t !== tab);
     });
 }
 
 function renderAdminOrders() {
-    orders = (JSON.parse(localStorage.getItem('store_orders')) || []).map(o => ({
-        ...o,
-        status: normalizeOrderStatus(o.status)
-    }));
-    document.getElementById('admin-order-count').innerText = orders.length;
+    const countEl = document.getElementById('admin-order-count');
     const container = document.getElementById('admin-orders-list');
+    if (!countEl || !container) return;
+    countEl.innerText = orders.length;
 
     if (orders.length === 0) {
         container.innerHTML = `<div class="bg-white rounded-2xl p-10 text-center text-gray-400 border">Chưa có đơn hàng nào.</div>`;
@@ -809,20 +910,13 @@ function renderAdminOrders() {
         <div class="bg-white rounded-2xl p-5 shadow-sm border space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b">
                 <div>
-                    <span class="font-bold text-gray-900">Đơn #${order.id}</span>
-                    <span class="text-xs text-gray-400 ml-2">${order.createdAt}</span>
+                    <span class="font-bold text-gray-900">Đơn #${escapeAttr(order.id)}</span>
+                    <span class="text-xs text-gray-400 ml-2">${escapeAttr(order.createdAt)}</span>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
                     ${orderStatuses.map(s => {
                         const active = order.status === s;
-                        return `
-                            <button type="button"
-                                onclick="updateOrderStatus('${order.id}', '${s}')"
-                                aria-pressed="${active}"
-                                class="text-xs font-semibold border rounded-lg px-3 py-1.5 transition ${getStatusButtonClass(s, active)}">
-                                ${s}
-                            </button>
-                        `;
+                        return `<button type="button" onclick="updateOrderStatus('${order.id}', '${s}')" aria-pressed="${active}" class="text-xs font-semibold border rounded-lg px-3 py-1.5 transition ${getStatusButtonClass(s, active)}">${s}</button>`;
                     }).join('')}
                     <button type="button" onclick="deleteOrder('${order.id}')" class="text-red-500 hover:bg-red-50 p-1.5 rounded-lg ml-1" title="Xóa đơn">
                         <i class="fa-solid fa-trash-can"></i>
@@ -836,15 +930,12 @@ function renderAdminOrders() {
                     <p><i class="fa-solid ${order.fulfillmentMode === 'pickup' ? 'fa-store' : 'fa-location-dot'} text-gray-400 w-5"></i> ${escapeAttr(order.customerAddress)}</p>
                 </div>
                 <div class="bg-gray-50 rounded-xl p-3 space-y-1.5">
-                    ${order.items.map(i => {
-                        const optText = formatCartItemOptions(i);
-                        return `
-                            <div class="flex justify-between text-xs">
-                                <span><strong>${i.qty}x</strong> ${escapeAttr(i.name)}${optText ? ` (${escapeAttr(optText)})` : ''}${i.note ? ` - <em>${escapeAttr(i.note)}</em>` : ''}</span>
-                                <span class="font-semibold">${formatVND(i.unitPrice * i.qty)}</span>
-                            </div>
-                        `;
-                    }).join('')}
+                    ${(order.items || []).map(i => `
+                        <div class="flex justify-between text-xs">
+                            <span><strong>${i.qty}x</strong> ${escapeAttr(i.name)}${formatCartItemOptions(i) ? ` (${escapeAttr(formatCartItemOptions(i))})` : ''}${i.note ? ` - <em>${escapeAttr(i.note)}</em>` : ''}</span>
+                            <span class="font-semibold">${formatVND(i.unitPrice * i.qty)}</span>
+                        </div>
+                    `).join('')}
                     <div class="flex justify-between text-sm font-bold pt-2 border-t text-orange-600">
                         <span>Tổng cộng ${order.fulfillmentMode === 'pickup' ? '(lấy tại quán)' : '(gồm ship)'}</span>
                         <span>${formatVND(order.total)}</span>
@@ -857,32 +948,36 @@ function renderAdminOrders() {
 
 function updateOrderStatus(orderId, status) {
     const normalized = normalizeOrderStatus(status);
-    const idx = orders.findIndex(o => o.id === orderId);
-    if (idx === -1) return;
-    orders[idx].status = normalized;
-    localStorage.setItem('store_orders', JSON.stringify(orders));
-    renderAdminOrders();
+    if (serverConnected && db) {
+        db.ref(`store/orders/${orderId}/status`).set(normalized);
+    } else {
+        const idx = orders.findIndex(o => o.id === orderId);
+        if (idx !== -1) {
+            orders[idx].status = normalized;
+            localStorage.setItem('store_orders', JSON.stringify(orders));
+            renderAdminOrders();
+        }
+    }
 }
 
 function deleteOrder(orderId) {
     if (!confirm('Bạn có chắc muốn xóa đơn hàng này?')) return;
-    orders = orders.filter(o => o.id !== orderId);
-    lastKnownOrderIds = new Set(orders.map(o => o.id));
-    localStorage.setItem('store_orders', JSON.stringify(orders));
-    renderAdminOrders();
+    knownOrderIds.delete(orderId);
+    if (serverConnected && db) {
+        db.ref(`store/orders/${orderId}`).remove();
+    } else {
+        orders = orders.filter(o => o.id !== orderId);
+        localStorage.setItem('store_orders', JSON.stringify(orders));
+        renderAdminOrders();
+    }
 }
 
-// Quản lý danh mục
 function populateMenuCategorySelect(selectedId) {
     const select = document.getElementById('item-category');
     if (!select) return;
     const prev = selectedId || select.value;
-    select.innerHTML = storeCategories.map(cat => `
-        <option value="${escapeAttr(cat.id)}">${escapeAttr(cat.name)}</option>
-    `).join('');
-    if (prev && storeCategories.some(c => c.id === prev)) {
-        select.value = prev;
-    }
+    select.innerHTML = storeCategories.map(cat => `<option value="${escapeAttr(cat.id)}">${escapeAttr(cat.name)}</option>`).join('');
+    if (prev && storeCategories.some(c => c.id === prev)) select.value = prev;
 }
 
 function renderAdminCategories() {
@@ -913,182 +1008,121 @@ function saveCategoryItem(e) {
         const idx = storeCategories.findIndex(c => c.id === editId);
         if (idx !== -1) storeCategories[idx].name = name;
     } else {
-        const slug = name
-            .toLowerCase()
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .replace(/[^a-z0-9]+/g, '_')
-            .replace(/^_|_$/g, '') || 'cat';
+        const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'cat';
         const uniqueId = storeCategories.some(c => c.id === slug) ? `${slug}_${Date.now().toString().slice(-4)}` : slug;
         storeCategories.push({ id: uniqueId, name });
     }
 
-    localStorage.setItem('store_categories', JSON.stringify(storeCategories));
+    if (serverConnected) {
+        setPath('store/categories', storeCategories);
+    } else {
+        localStorage.setItem('store_categories', JSON.stringify(storeCategories));
+        renderCategories(); populateMenuCategorySelect(); renderAdminCategories(); renderAdminMenuTable();
+    }
     resetCategoryForm();
-    renderAdminCategories();
-    populateMenuCategorySelect();
-    renderAdminMenuTable();
-    alert('Đã lưu danh mục!');
+    showToast('Đã đồng bộ danh mục lên server');
 }
 
 function editCategoryItem(id) {
     const cat = storeCategories.find(c => c.id === id);
     if (!cat) return;
-    document.getElementById('category-form-title').innerText = 'Chỉnh sửa danh mục';
+    document.getElementById('category-form-title').innerText = 'Sửa danh mục';
     document.getElementById('edit-category-id').value = cat.id;
     document.getElementById('category-name').value = cat.name;
 }
 
 function deleteCategoryItem(id) {
-    if (storeCategories.length <= 1) {
-        alert('Cần giữ lại ít nhất 1 danh mục.');
-        return;
-    }
-    const inUse = menuItems.some(m => m.category === id);
-    if (inUse && !confirm('Danh mục này đang có món ăn. Xóa danh mục sẽ chuyển các món đó sang danh mục đầu tiên. Tiếp tục?')) {
-        return;
-    }
-
+    if (storeCategories.length <= 1) return alert('Cần giữ lại ít nhất 1 danh mục.');
+    if (menuItems.some(m => m.category === id) && !confirm('Danh mục đang có món ăn, chuyển sang danh mục đầu tiên?')) return;
     storeCategories = storeCategories.filter(c => c.id !== id);
     const fallbackId = storeCategories[0].id;
     menuItems = menuItems.map(m => m.category === id ? { ...m, category: fallbackId } : m);
-
-    localStorage.setItem('store_categories', JSON.stringify(storeCategories));
-    localStorage.setItem('menu_items', JSON.stringify(menuItems));
-
     if (currentCategory === id) currentCategory = 'all';
-    renderAdminCategories();
-    populateMenuCategorySelect();
-    renderAdminMenuTable();
+
+    if (serverConnected) {
+        setPath('store/categories', storeCategories);
+        setPath('store/menu', menuItems);
+    } else {
+        localStorage.setItem('store_categories', JSON.stringify(storeCategories));
+        localStorage.setItem('menu_items', JSON.stringify(menuItems));
+        refreshAllViews();
+    }
 }
 
 function resetCategoryForm() {
     document.getElementById('admin-category-form').reset();
     document.getElementById('edit-category-id').value = '';
-    document.getElementById('category-form-title').innerText = 'Thêm danh mục mới';
+    document.getElementById('category-form-title').innerText = 'Quản lý danh mục';
 }
 
-// Editor tùy chỉnh món ăn trong Admin
 function renderOptionGroupsEditor(groups) {
     const container = document.getElementById('admin-option-groups');
     if (!groups || groups.length === 0) {
-        container.innerHTML = `<p class="text-xs text-gray-400 italic">Chưa có nhóm tùy chọn nào. Bấm "Thêm nhóm tùy chọn" hoặc "Dùng mẫu gợi ý".</p>`;
+        container.innerHTML = `<p class="text-xs text-gray-400 italic">Chưa có nhóm tùy chọn nào.</p>`;
         return;
     }
-
-    container.innerHTML = groups.map((group, gIdx) => {
-        const choices = Array.isArray(group.choices) ? group.choices : [];
-        return `
-            <div class="option-group-card bg-white border rounded-xl p-3.5 space-y-3" data-group-index="${gIdx}">
-                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                    <input type="text" value="${escapeAttr(group.name)}" placeholder="Tên nhóm (VD: Kích cỡ, Topping)" 
-                        class="opt-group-name sm:col-span-5 border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-orange-500">
-                    <select class="opt-group-type sm:col-span-3 border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-orange-500">
-                        <option value="single" ${group.type !== 'multiple' ? 'selected' : ''}>Chọn 1 (Radio)</option>
-                        <option value="multiple" ${group.type === 'multiple' ? 'selected' : ''}>Chọn nhiều (Checkbox)</option>
-                    </select>
-                    <label class="sm:col-span-3 flex items-center gap-1.5 text-xs font-medium text-gray-700">
-                        <input type="checkbox" class="opt-group-required accent-orange-500" ${group.required ? 'checked' : ''}>
-                        Bắt buộc
-                    </label>
-                    <button type="button" onclick="removeOptionGroupEditor(${gIdx})" class="sm:col-span-1 text-red-500 hover:bg-red-50 py-1.5 rounded-lg text-center" title="Xóa nhóm">
-                        <i class="fa-solid fa-trash"></i>
-                    </button>
-                </div>
-
-                <div class="space-y-2 pl-2 border-l-2 border-orange-200">
-                    ${choices.map((choice, cIdx) => `
-                        <div class="flex flex-wrap sm:flex-nowrap gap-2 items-center">
-                            <input type="text" value="${escapeAttr(choice.name)}" placeholder="Tên lựa chọn (VD: Size L)" 
-                                class="opt-choice-name flex-1 border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-orange-500">
-                            <input type="number" min="0" value="${Number(choice.add || 0)}" placeholder="Giá thêm" 
-                                class="opt-choice-add w-28 border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-orange-500">
-                            <button type="button" onclick="removeOptionChoiceEditor(${gIdx}, ${cIdx})" class="text-gray-400 hover:text-red-500 px-2 py-1" title="Xóa lựa chọn">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
-                        </div>
-                    `).join('')}
-                    <button type="button" onclick="addOptionChoiceEditor(${gIdx})" class="text-xs text-orange-600 font-semibold hover:underline">
-                        + Thêm lựa chọn
-                    </button>
-                </div>
+    container.innerHTML = groups.map((group, gIdx) => `
+        <div class="option-group-card bg-white border rounded-xl p-3.5 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <input type="text" value="${escapeAttr(group.name)}" placeholder="Tên nhóm" class="opt-group-name sm:col-span-5 border rounded-lg px-2.5 py-1.5 text-sm">
+                <select class="opt-group-type sm:col-span-3 border rounded-lg px-2.5 py-1.5 text-sm">
+                    <option value="single" ${group.type !== 'multiple' ? 'selected' : ''}>Chọn 1 (Radio)</option>
+                    <option value="multiple" ${group.type === 'multiple' ? 'selected' : ''}>Chọn nhiều (Checkbox)</option>
+                </select>
+                <label class="sm:col-span-3 flex items-center gap-1.5 text-xs font-medium">
+                    <input type="checkbox" class="opt-group-required accent-orange-500" ${group.required ? 'checked' : ''}> Bắt buộc
+                </label>
+                <button type="button" onclick="removeOptionGroupEditor(${gIdx})" class="sm:col-span-1 text-red-500 hover:bg-red-50 py-1.5 rounded-lg text-center"><i class="fa-solid fa-trash"></i></button>
             </div>
-        `;
-    }).join('');
+            <div class="space-y-2 pl-2 border-l-2 border-orange-200">
+                ${(group.choices || []).map((choice, cIdx) => `
+                    <div class="flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                        <input type="text" value="${escapeAttr(choice.name)}" placeholder="Tên lựa chọn" class="opt-choice-name flex-1 border rounded-lg px-2.5 py-1.5 text-xs">
+                        <input type="number" min="0" value="${Number(choice.add || 0)}" placeholder="Giá thêm" class="opt-choice-add w-28 border rounded-lg px-2.5 py-1.5 text-xs">
+                        <button type="button" onclick="removeOptionChoiceEditor(${gIdx}, ${cIdx})" class="text-gray-400 hover:text-red-500 px-2 py-1"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                `).join('')}
+                <button type="button" onclick="addOptionChoiceEditor(${gIdx})" class="text-xs text-orange-600 font-semibold hover:underline">+ Thêm lựa chọn</button>
+            </div>
+        </div>
+    `).join('');
 }
 
 function readOptionGroupsFromEditor() {
     const cards = Array.from(document.querySelectorAll('#admin-option-groups .option-group-card'));
     const result = [];
-
     cards.forEach((card, idx) => {
         const name = card.querySelector('.opt-group-name')?.value.trim();
         const type = card.querySelector('.opt-group-type')?.value || 'single';
         const required = Boolean(card.querySelector('.opt-group-required')?.checked);
-
         const choices = [];
         card.querySelectorAll('.opt-choice-name').forEach((nameInput, cIdx) => {
             const cName = nameInput.value.trim();
             const addInput = card.querySelectorAll('.opt-choice-add')[cIdx];
-            const cAdd = Math.max(0, Number(addInput?.value || 0));
-            if (cName) choices.push({ name: cName, add: cAdd });
+            if (cName) choices.push({ name: cName, add: Math.max(0, Number(addInput?.value || 0)) });
         });
-
-        if (name && choices.length > 0) {
-            result.push({
-                id: `grp_${Date.now()}_${idx}`,
-                name,
-                type,
-                required,
-                choices
-            });
-        }
+        if (name && choices.length > 0) result.push({ id: `grp_${Date.now()}_${idx}`, name, type, required, choices });
     });
-
     return result;
 }
 
 function addOptionGroupEditor() {
     const current = readOptionGroupsFromEditor();
-    current.push({
-        id: `grp_${Date.now()}`,
-        name: 'Tùy chọn mới',
-        type: 'single',
-        required: false,
-        choices: [{ name: 'Mặc định', add: 0 }]
-    });
+    current.push({ id: `grp_${Date.now()}`, name: 'Tùy chọn mới', type: 'single', required: false, choices: [{ name: 'Mặc định', add: 0 }] });
     renderOptionGroupsEditor(current);
 }
 
-function applyDefaultOptionPreset() {
-    renderOptionGroupsEditor(createDefaultFoodOptions());
-}
-
-function removeOptionGroupEditor(groupIdx) {
-    const current = readOptionGroupsFromEditor();
-    current.splice(groupIdx, 1);
-    renderOptionGroupsEditor(current);
-}
-
-function addOptionChoiceEditor(groupIdx) {
-    const current = readOptionGroupsFromEditor();
-    if (!current[groupIdx]) return;
-    current[groupIdx].choices.push({ name: '', add: 0 });
-    renderOptionGroupsEditor(current);
-}
-
-function removeOptionChoiceEditor(groupIdx, choiceIdx) {
-    const current = readOptionGroupsFromEditor();
-    if (!current[groupIdx]) return;
-    current[groupIdx].choices.splice(choiceIdx, 1);
-    renderOptionGroupsEditor(current);
-}
+function applyDefaultOptionPreset() { renderOptionGroupsEditor(createDefaultFoodOptions()); }
+function removeOptionGroupEditor(gIdx) { const c = readOptionGroupsFromEditor(); c.splice(gIdx, 1); renderOptionGroupsEditor(c); }
+function addOptionChoiceEditor(gIdx) { const c = readOptionGroupsFromEditor(); if (c[gIdx]) { c[gIdx].choices.push({ name: '', add: 0 }); renderOptionGroupsEditor(c); } }
+function removeOptionChoiceEditor(gIdx, cIdx) { const c = readOptionGroupsFromEditor(); if (c[gIdx]) { c[gIdx].choices.splice(cIdx, 1); renderOptionGroupsEditor(c); } }
 
 function renderAdminMenuTable() {
     const tbody = document.getElementById('admin-menu-tbody');
+    if (!tbody) return;
     tbody.innerHTML = menuItems.map(item => {
-        const optCount = (item.options || []).reduce((sum, g) => sum + (g.choices || []).length, 0);
         const groupCount = (item.options || []).length;
+        const optCount = (item.options || []).reduce((sum, g) => sum + (g.choices || []).length, 0);
         return `
             <tr class="hover:bg-gray-50">
                 <td class="px-4 py-3 flex items-center gap-3">
@@ -1120,7 +1154,6 @@ function saveMenuItem(e) {
         desc: document.getElementById('item-desc').value.trim(),
         options: readOptionGroupsFromEditor()
     };
-
     if (editId) {
         const idx = menuItems.findIndex(m => m.id === Number(editId));
         if (idx !== -1) menuItems[idx] = { ...menuItems[idx], ...itemData };
@@ -1128,11 +1161,14 @@ function saveMenuItem(e) {
         menuItems.push({ id: Date.now(), ...itemData });
     }
 
-    localStorage.setItem('menu_items', JSON.stringify(menuItems));
+    if (serverConnected) {
+        setPath('store/menu', menuItems);
+    } else {
+        localStorage.setItem('menu_items', JSON.stringify(menuItems));
+        renderMenu(); renderAdminMenuTable(); renderAdminCategories();
+    }
     resetMenuForm();
-    renderAdminMenuTable();
-    renderAdminCategories();
-    alert('Đã lưu món ăn và tùy chỉnh!');
+    showToast('Đã đồng bộ thực đơn lên server');
 }
 
 function editMenuItem(id) {
@@ -1153,9 +1189,12 @@ function editMenuItem(id) {
 function deleteMenuItem(id) {
     if (!confirm('Bạn có chắc muốn xóa món này khỏi thực đơn?')) return;
     menuItems = menuItems.filter(m => m.id !== id);
-    localStorage.setItem('menu_items', JSON.stringify(menuItems));
-    renderAdminMenuTable();
-    renderAdminCategories();
+    if (serverConnected) {
+        setPath('store/menu', menuItems);
+    } else {
+        localStorage.setItem('menu_items', JSON.stringify(menuItems));
+        renderMenu(); renderAdminMenuTable(); renderAdminCategories();
+    }
 }
 
 function resetMenuForm() {
@@ -1187,8 +1226,16 @@ function saveStoreInfo(e) {
         deliveryFee: Number(document.getElementById('store-input-fee').value),
         coverImg: document.getElementById('store-input-cover').value.trim()
     };
-    localStorage.setItem('store_info', JSON.stringify(storeInfo));
-    alert('Đã cập nhật thông tin quán!');
+    if (serverConnected) {
+        setPath('store/info', storeInfo);
+    } else {
+        localStorage.setItem('store_info', JSON.stringify(storeInfo));
+        renderStoreInfo(); setFulfillmentMode(fulfillmentMode);
+    }
+    showToast('Đã đồng bộ thông tin quán lên server');
 }
 
+// Khởi động
+initServerSync();
 handleRoute();
+subscribeServerData();
